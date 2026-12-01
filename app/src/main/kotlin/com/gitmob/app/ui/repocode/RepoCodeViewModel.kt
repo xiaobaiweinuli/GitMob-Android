@@ -57,6 +57,8 @@ data class RepoCodeUiState(
     val syncHasConflict: Boolean = false,
 ) {
     val isSyncBusy: Boolean get() = isLoadingSync || isSyncing || isCheckingSyncPullRequest
+    val canDiscardAndAlign: Boolean
+        get() = capabilities.canPush && (syncInfo?.discardCount ?: 0) > 0
 }
 
 @HiltViewModel
@@ -253,7 +255,7 @@ class RepoCodeViewModel @Inject constructor(
         val state = _state.value
         if (state.isSyncBusy) return
         if (value && (!state.isSyncDialogOpen || state.showSyncPullRequestConfirmation ||
-                state.syncInfo?.status != RepoForkSyncStatus.READY || state.syncInfo.aheadBy == 0 || !state.capabilities.canPush)) return
+                !state.canDiscardAndAlign)) return
         _state.update { it.copy(showDiscardConfirmation = value) }
     }
 
@@ -293,8 +295,7 @@ class RepoCodeViewModel @Inject constructor(
         val info = state.syncInfo ?: return
         if (
             state.isSyncBusy || !state.isSyncDialogOpen || !state.showDiscardConfirmation ||
-            confirmation != info.branch || info.status != RepoForkSyncStatus.READY ||
-            info.aheadBy == 0 || !state.capabilities.canPush
+            confirmation != info.branch || !state.canDiscardAndAlign
         ) return
         _state.update { it.copy(isSyncing = true) }
         viewModelScope.launch {

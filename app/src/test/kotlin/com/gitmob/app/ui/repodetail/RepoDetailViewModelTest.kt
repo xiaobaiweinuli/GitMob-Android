@@ -109,6 +109,96 @@ class RepoDetailViewModelTest {
     )
 
     @Test
+    fun `saving membership reloads server counts and keeps success when follow up fails`() = runTest {
+        for (failRefresh in listOf(false, true)) {
+            val stars = listRepository()
+            val events = RepoUpdateEventBus()
+            val vm = listViewModel(stars, events = events)
+            val refreshed = listFixtures.map { it.copy(itemCount = 0) }
+            coEvery { stars.getLists() } returns if (failRefresh) ApiResult.Failure(ApiError.NetworkError)
+                else ApiResult.Success(refreshed)
+            coEvery { stars.updateListsForItem("R_123", emptySet()) } returns ApiResult.Success(Unit)
+            events.eventsFor(accounts.session.epoch).test {
+                vm.openStarListSelector()
+                vm.toggleStarList("L1")
+                vm.saveStarLists()
+                assertEquals(RepoUpdateEvent.StarListsChanged("octo", "greetings", emptySet()), awaitItem())
+                cancelAndIgnoreRemainingEvents()
+            }
+            advanceUntilIdle()
+            assertFalse(vm.state.value.showStarListSelector)
+            assertFalse(vm.state.value.isSavingStarLists)
+            assertTrue(vm.state.value.starListMembership.isEmpty())
+            assertEquals(!failRefresh, vm.state.value.starListsLoaded)
+            if (!failRefresh) assertEquals(refreshed, vm.state.value.starLists)
+            coVerify(exactly = 1) { stars.getListsContaining("R_123") }
+            vm.viewModelScope.cancel()
+        }
+    }
+
+    @Test
+    fun `consecutive membership events preserve the selector draft and ignore late counts`() = runTest(accounts.context) {
+        val stars = listRepository()
+        val events = RepoUpdateEventBus()
+        val vm = listViewModel(stars, events = events)
+        vm.openStarListSelector()
+        vm.toggleStarList("L2")
+        val pending = CompletableDeferred<ApiResult<List<UserListSummary>>>()
+        coEvery { stars.getLists() } coAnswers { withContext(NonCancellable) { pending.await() } }
+        events.emit(RepoUpdateEvent.StarListsChanged("another", "repo", setOf("L2")))
+        advanceUntilIdle()
+        assertTrue(vm.state.value.isLoadingStarLists)
+        val refreshed = listFixtures.map { it.copy(itemCount = 9) }
+        coEvery { stars.getLists() } returns ApiResult.Success(refreshed)
+        events.emit(RepoUpdateEvent.StarListsChanged("another", "second", emptySet()))
+        advanceUntilIdle()
+        pending.complete(ApiResult.Success(listFixtures))
+        advanceUntilIdle()
+        assertEquals(refreshed, vm.state.value.starLists)
+        assertEquals(setOf("L1"), vm.state.value.starListMembership)
+        assertEquals(setOf("L1", "L2"), vm.state.value.starListSelection)
+        vm.viewModelScope.cancel()
+    }
+
+    @Test
+    fun `membership refresh waits for creation and preserves the newly selected list`() = runTest(accounts.context) {
+        for ((succeeds, refreshSucceeds) in listOf(true to true, false to true, false to false)) {
+            val stars = listRepository()
+            val events = RepoUpdateEventBus()
+            val vm = listViewModel(stars, events = events)
+            vm.openStarListSelector()
+            vm.toggleStarList("L2")
+            vm.openCreateListDialog()
+            val created = listFixtures.first().copy(id = "L3", name = "New", itemCount = 0)
+            val pending = CompletableDeferred<ApiResult<UserListSummary>>()
+            coEvery { stars.createList("New", null, false) } coAnswers { pending.await() }
+            vm.createList("New", null, false)
+            events.emit(RepoUpdateEvent.StarListsChanged("another", "repo", emptySet()))
+            advanceUntilIdle()
+            coVerify(exactly = 1) { stars.getLists() }
+            assertTrue(vm.state.value.isCreatingList)
+            val refreshed = if (succeeds) listFixtures + created else listFixtures
+            coEvery { stars.getLists() } returns if (refreshSucceeds) ApiResult.Success(refreshed)
+                else ApiResult.Failure(ApiError.NetworkError)
+            pending.complete(if (succeeds) ApiResult.Success(created) else ApiResult.Failure(ApiError.NetworkError))
+            advanceUntilIdle()
+            assertFalse(vm.state.value.isCreatingList)
+            assertFalse(vm.state.value.isLoadingStarLists)
+            assertEquals(refreshed, vm.state.value.starLists)
+            assertEquals(refreshSucceeds, vm.state.value.showStarListSelector)
+            assertEquals(!succeeds && refreshSucceeds, vm.state.value.showCreateListDialog)
+            assertEquals(refreshSucceeds, vm.state.value.starListsLoaded)
+            assertEquals(if (succeeds) setOf("L1", "L2", "L3") else setOf("L1", "L2"), vm.state.value.starListSelection)
+            if (succeeds) {
+                vm.toggleStarList("L3")
+                assertEquals(setOf("L1", "L2"), vm.state.value.starListSelection)
+            }
+            coVerify(exactly = 2) { stars.getLists() }
+            vm.viewModelScope.cancel()
+        }
+    }
+
+    @Test
     fun `favoritesRefreshOnEachSuccessfulLoadWhileHistoryRecordsOnlyOnce`() = runTest {
         val details = mockk<RepoDetailRepository>()
         val refreshedDetail = fakeDetail(stargazerCount = 84)
@@ -625,7 +715,7 @@ class RepoDetailViewModelTest {
         vm.saveStarLists()
 
         assertFalse(vm.state.value.showStarListSelector)
-        coVerify(exactly = 1) { stars.getLists() }
+        coVerify(exactly = 2) { stars.getLists() }
         coVerify(exactly = 1) { stars.getListsContaining("R_123") }
         coVerify(exactly = 1) { stars.updateListsForItem("R_123", emptySet()) }
         vm.viewModelScope.cancel()
@@ -1171,11 +1261,12 @@ class RepoDetailViewModelTest {
         details: RepoDetailRepository = mockk(),
         detail: RepoDetail = fakeDetail(viewerHasStarred = true),
         errors: ErrorEventBus = ErrorEventBus(),
+        events: RepoUpdateEventBus = RepoUpdateEventBus(),
     ): RepoDetailViewModel {
         coEvery { details.getRepoDetail("octo", "greetings") } returns ApiResult.Success(detail)
         coEvery { details.getReadme(any(), any(), any()) } returns ApiResult.Success(null)
         return RepoDetailViewModel(
-            details, mockk(relaxed = true), stars, makeFakeRenderer(), RepoUpdateEventBus(), errors, mockk(), RepoTransferPendingStore(), accounts.session, libraryRepositoryStub(), mockk(relaxUnitFun = true),
+            details, mockk(relaxed = true), stars, makeFakeRenderer(), events, errors, mockk(), RepoTransferPendingStore(), accounts.session, libraryRepositoryStub(), mockk(relaxUnitFun = true),
             savedStateHandle = SavedStateHandle(),
         ).apply { init("octo", "greetings") }
     }

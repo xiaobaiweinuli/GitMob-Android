@@ -65,6 +65,46 @@ class StarRepositoryTest {
     }
 
     @Test
+    fun `successful membership save invalidates list counts while failure preserves cache`() = runTest(accounts.context) {
+        fun lists(count: Int) = MockResponse(body = """
+            {"data":{"viewer":{"lists":{"nodes":[
+                {"id":"L1","name":"Blog","slug":"blog","description":null,"isPrivate":false,"items":{"totalCount":$count}}
+            ]}}}}
+        """.trimIndent())
+        server.enqueue(lists(2))
+        val initial = repository.getLists()
+        server.enqueue(MockResponse(body = """{"errors":[{"message":"Forbidden","extensions":{"type":"FORBIDDEN"}}]}"""))
+        assertTrue(repository.updateListsForItem("R1", emptySet()) is ApiResult.Failure)
+        assertEquals(initial, repository.getLists())
+        assertEquals(2, server.requestCount)
+
+        server.enqueue(MockResponse(body = """{"data":{"updateUserListsForItem":{"clientMutationId":null}}}"""))
+        assertTrue(repository.updateListsForItem("R1", emptySet()) is ApiResult.Success)
+        server.enqueue(lists(1))
+        val refreshed = repository.getLists() as ApiResult.Success
+        assertEquals(1, refreshed.data.single().itemCount)
+        assertEquals(refreshed, repository.getLists())
+        assertEquals(4, server.requestCount)
+    }
+
+    @Test
+    fun `list creation invalidates cached summaries only after success`() = runTest(accounts.context) {
+        val emptyLists = MockResponse(body = """{"data":{"viewer":{"lists":{"nodes":[]}}}}""")
+        server.enqueue(emptyLists)
+        assertTrue((repository.getLists() as ApiResult.Success).data.isEmpty())
+        server.enqueue(MockResponse(code = 403))
+        assertTrue(repository.createList("New", null, false) is ApiResult.Failure)
+        assertTrue((repository.getLists() as ApiResult.Success).data.isEmpty())
+        assertEquals(2, server.requestCount)
+        val list = """{"id":"L3","name":"New","slug":"new","description":null,"isPrivate":false,"items":{"totalCount":0}}"""
+        server.enqueue(MockResponse(body = """{"data":{"createUserList":{"list":$list}}}"""))
+        assertTrue(repository.createList("New", null, false) is ApiResult.Success)
+        server.enqueue(MockResponse(body = """{"data":{"viewer":{"lists":{"nodes":[$list]}}}}"""))
+        assertEquals("L3", (repository.getLists() as ApiResult.Success).data.single().id)
+        assertEquals(4, server.requestCount)
+    }
+
+    @Test
     fun `getLists解析列表摘要`() = runTest(accounts.context) {
         server.enqueue(
             MockResponse(body =

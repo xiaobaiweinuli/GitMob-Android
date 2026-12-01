@@ -85,6 +85,25 @@ class RepoCodeScreenTest {
     }
 
     @Test
+    fun `unrelated history displays discard count and requires confirmation`() {
+        render()
+        coEvery { repository.getForkSync("viewer", "fork", "main") } returns ApiResult.Success(
+            comparison.copy(status = RepoForkSyncStatus.NO_COMMON_ANCESTOR, currentHistoryCount = 154),
+        )
+        openSync()
+        node(R.string.repo_sync_no_common_ancestor).assertIsDisplayed()
+        node(R.string.repo_sync_merge).assertDoesNotExist()
+        node(R.string.repo_sync_pr).assertDoesNotExist()
+        discardEntry(154).performScrollTo().performClick()
+        composeRule.onNodeWithText(context.resources.getQuantityString(R.plurals.repo_sync_discard_warning, 154, 154))
+            .assertIsDisplayed()
+        node(R.string.repo_sync_discard).assertIsNotEnabled()
+        node(R.string.repo_sync_confirm_branch).performScrollTo().performTextReplacement("main")
+        node(R.string.repo_sync_discard).assertIsEnabled()
+        coVerify(exactly = 0) { repository.forceAlignFork(any(), any(), any()) }
+    }
+
+    @Test
     fun `sync dialog shows source to target and keeps merge and cancel in the footer`() {
         render()
         openSync()
@@ -96,7 +115,7 @@ class RepoCodeScreenTest {
             context.resources.getQuantityString(R.plurals.repo_sync_ahead, 2, 2),
             context.resources.getQuantityString(R.plurals.repo_sync_behind, 3, 3),
         )).assertIsDisplayed()
-        node(R.string.repo_sync_discard).assertIsDisplayed()
+        discardEntry().performScrollTo().assertIsDisplayed()
         node(R.string.repo_sync_pr).performScrollTo().assertIsDisplayed()
         val secondary = node(R.string.repo_sync_pr).fetchSemanticsNode().boundsInRoot
         val merge = node(R.string.repo_sync_merge).assertIsDisplayed().fetchSemanticsNode().boundsInRoot
@@ -135,7 +154,7 @@ class RepoCodeScreenTest {
         coEvery { repository.forceAlignFork("viewer", "fork", comparison) } returns
             ApiResult.Failure(ApiError.UserVisible(R.string.repo_sync_head_changed))
         openSync()
-        node(R.string.repo_sync_discard).performScrollTo().performClick()
+        discardEntry().performScrollTo().performClick()
 
         node(R.string.repo_sync_discard_title).assertIsDisplayed()
         node(R.string.repo_sync_discard).assertIsNotEnabled()
@@ -146,7 +165,7 @@ class RepoCodeScreenTest {
         node(R.string.repo_sync_discard).assertIsEnabled().performClick()
 
         node(R.string.repo_sync_discard_title).assertDoesNotExist()
-        node(R.string.repo_sync_discard).performScrollTo().performClick()
+        discardEntry().performScrollTo().performClick()
         composeRule.onNodeWithText(context.getString(R.string.repo_sync_current_head, "new-head")).assertIsDisplayed()
         node(R.string.repo_sync_discard).assertIsNotEnabled()
         coVerify(exactly = 1) { repository.forceAlignFork(any(), any(), any()) }
@@ -157,7 +176,7 @@ class RepoCodeScreenTest {
     fun `discard confirmation remains editable and cancellable in a narrow short window`() {
         render()
         openSync()
-        node(R.string.repo_sync_discard).performScrollTo().performClick()
+        discardEntry().performScrollTo().performClick()
 
         node(R.string.repo_sync_confirm_branch).performScrollTo().assertIsDisplayed().performTextReplacement("main")
         node(R.string.repo_sync_discard).assertIsDisplayed().assertIsEnabled()
@@ -174,7 +193,7 @@ class RepoCodeScreenTest {
 
         node(R.string.repo_sync_no_permission).assertIsDisplayed()
         node(R.string.repo_sync_merge).assertDoesNotExist()
-        node(R.string.repo_sync_discard).assertDoesNotExist()
+        discardEntry().assertDoesNotExist()
         node(R.string.repo_sync_pr).assertDoesNotExist()
         node(R.string.common_cancel).assertIsDisplayed()
     }
@@ -190,7 +209,7 @@ class RepoCodeScreenTest {
         node(R.string.repo_sync_no_common_ancestor).assertIsDisplayed()
         node(R.string.repo_sync_conflict).assertDoesNotExist()
         node(R.string.repo_sync_merge).assertDoesNotExist()
-        node(R.string.repo_sync_discard).assertDoesNotExist()
+        discardEntry().assertDoesNotExist()
         node(R.string.repo_sync_pr).assertDoesNotExist()
     }
 
@@ -333,6 +352,10 @@ class RepoCodeScreenTest {
         composeRule.onNodeWithContentDescription(context.getString(R.string.repo_code_search)).performClick()
         assertEquals(false, searchedFork)
     }
+
+    private fun discardEntry(count: Int = 2) = composeRule.onNodeWithText(
+        context.resources.getQuantityString(R.plurals.repo_sync_discard_count, count, count),
+    )
 
     private fun node(resource: Int) = composeRule.onNodeWithText(context.getString(resource))
 

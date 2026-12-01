@@ -167,6 +167,7 @@ class RepoDetailViewModel @Inject constructor(
     private var topicsJob: Job? = null
     private var transferCheckJob: Job? = null
     private var starListsJob: Job? = null
+    private var starListsRefreshPending = false
     private var transferCursor: String? = null
     private var forkCursor: String? = null
     private val forkCursors = mutableSetOf<String>()
@@ -284,6 +285,14 @@ class RepoDetailViewModel @Inject constructor(
     private fun observeRepoUpdates() {
         viewModelScope.launch {
             repoUpdateEventBus.eventsFor(accountEpoch).collect { event ->
+                if (event is RepoUpdateEvent.StarListsChanged) {
+                    loadStarLists(
+                        refresh = true,
+                        membership = if (event.owner == owner && event.name == name) event.listIds
+                            else _state.value.starListMembership.takeIf { _state.value.starListsLoaded },
+                    )
+                    return@collect
+                }
                 if (event.owner != owner || event.name != name) return@collect
                 when (event) {
                     is RepoUpdateEvent.WatchStateChanged -> _state.update {
@@ -465,7 +474,7 @@ class RepoDetailViewModel @Inject constructor(
         loadStarLists()
     }
 
-    private fun loadStarLists(refresh: Boolean = false) {
+    private fun loadStarLists(refresh: Boolean = false, membership: Set<String>? = null) {
         val state = _state.value
         val detail = state.detail ?: return
         if (state.deleted) return
@@ -480,31 +489,37 @@ class RepoDetailViewModel @Inject constructor(
             }
             return
         }
-        if (state.isLoadingStarLists || (state.starListsLoaded && !refresh)) return
-        _state.update { it.copy(isLoadingStarLists = true, starListsLoaded = false) }
+        if (refresh && state.isCreatingList) {
+            starListsRefreshPending = true
+            return
+        }
+        if (!refresh && (state.isLoadingStarLists || state.starListsLoaded)) return
+        starListsJob?.cancel()
+        _state.update { it.copy(isLoadingStarLists = true) }
         starListsJob = viewModelScope.launch {
             val listsResult = starRepository.getLists()
             ensureActive()
             val lists = when (listsResult) {
                 is ApiResult.Success -> listsResult.data
                 is ApiResult.Failure -> {
-                    _state.update { it.copy(showStarListSelector = false, isLoadingStarLists = false) }
+                    _state.update { it.copy(showStarListSelector = false, showCreateListDialog = false, isLoadingStarLists = false, starListsLoaded = false) }
                     errorEventBus.emit(listsResult.error)
                     return@launch
                 }
             }
-            val result = starRepository.getListsContaining(detail.id)
+            val result = membership?.let { ApiResult.Success(it) } ?: starRepository.getListsContaining(detail.id)
             ensureActive()
             when (result) {
                 is ApiResult.Success -> _state.update {
                     it.copy(
                         starLists = lists, starListMembership = result.data,
-                        starListSelection = result.data, starListsLoaded = true, isLoadingStarLists = false,
+                        starListSelection = if (state.showStarListSelector && state.starListsLoaded) it.starListSelection else result.data,
+                        starListsLoaded = true, isLoadingStarLists = false,
                     )
                 }
                 is ApiResult.Failure -> {
                     // Membership is a full-replacement write; close instead of risking removal after a failed prefetch.
-                    _state.update { it.copy(showStarListSelector = false, isLoadingStarLists = false) }
+                    _state.update { it.copy(showStarListSelector = false, showCreateListDialog = false, isLoadingStarLists = false, starListsLoaded = false) }
                     errorEventBus.emit(result.error)
                 }
             }
@@ -547,6 +562,7 @@ class RepoDetailViewModel @Inject constructor(
                     _state.update {
                         it.copy(starListMembership = state.starListSelection, isSavingStarLists = false, showStarListSelector = false)
                     }
+                    repoUpdateEventBus.emit(RepoUpdateEvent.StarListsChanged(owner, name, state.starListSelection))
                     errorEventBus.emitNotice(R.string.repo_star_lists_saved)
                 }
                 is ApiResult.Failure -> {
@@ -588,6 +604,10 @@ class RepoDetailViewModel @Inject constructor(
                     errorEventBus.emit(result.error)
                     _state.update { it.copy(isCreatingList = false) }
                 }
+            }
+            if (starListsRefreshPending) {
+                starListsRefreshPending = false
+                loadStarLists(refresh = true)
             }
         }
     }

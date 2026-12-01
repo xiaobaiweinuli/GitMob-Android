@@ -307,6 +307,7 @@ class RepoGitRepository @Inject constructor(
                     upstreamName = parent?.name,
                     upstreamOid = upstreamOid,
                     status = status,
+                    currentHistoryCount = repository.ref?.target?.onCommit?.history?.totalCount,
                 )
             }
         }

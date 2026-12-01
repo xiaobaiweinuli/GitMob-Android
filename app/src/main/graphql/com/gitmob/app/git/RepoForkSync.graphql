@@ -3,7 +3,15 @@ query RepoForkSync($owner: String!, $name: String!, $qualifiedRef: String!) {
   repository(owner: $owner, name: $name) {
     id
     isFork
-    ref(qualifiedName: $qualifiedRef) { target { oid } }
+    ref(qualifiedName: $qualifiedRef) {
+      target {
+        oid
+        ... on Commit {
+          # Only the history count is needed for unrelated branches; no commit nodes are loaded.
+          history(first: 1) { totalCount }
+        }
+      }
+    }
     parent {
       id
       name

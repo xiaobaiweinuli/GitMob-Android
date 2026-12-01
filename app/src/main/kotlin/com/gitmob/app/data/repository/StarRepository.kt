@@ -28,6 +28,8 @@ import com.gitmob.app.graphql.UserStarredReposQuery
 import com.gitmob.app.graphql.ViewerListsQuery
 import com.gitmob.app.graphql.ViewerStarredReposQuery
 import com.gitmob.app.graphql.fragment.StarredRepoFields
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -39,6 +41,7 @@ class StarRepository @Inject constructor(
     // ── 缓存实例 ──────────────────────────────────────────────
     /** viewer 自己的全部列表（横排 Chip），TTL 3 min */
     private val listsCache = MemoryCache<Unit, List<UserListSummary>>(ttlMs = 3 * 60_000L)
+    private val listsMutex = Mutex()
     /** viewer 自己的星标仓库第一页（after=null），TTL 3 min */
     private val viewerStarredCache = MemoryCache<Unit, PagedStarredRepos>(ttlMs = 3 * 60_000L)
 
@@ -55,13 +58,14 @@ class StarRepository @Inject constructor(
      * 带缓存：冷启动直接显示上次数据，TTL 3 分钟内不重复请求。
      * 下拉刷新/列表增删改后调用 [getListsFresh]。
      */
-    suspend fun getLists(): ApiResult<List<UserListSummary>> {
-        listsCache.get(Unit)?.let { return ApiResult.Success(it) }
-        return getListsFresh()
+    suspend fun getLists(): ApiResult<List<UserListSummary>> = listsMutex.withLock {
+        listsCache.get(Unit)?.let { ApiResult.Success(it) } ?: fetchLists()
     }
 
     /** 下拉刷新/增删改后强制重新拉取列表，不走缓存 */
-    suspend fun getListsFresh(): ApiResult<List<UserListSummary>> =
+    suspend fun getListsFresh(): ApiResult<List<UserListSummary>> = listsMutex.withLock { fetchLists() }
+
+    private suspend fun fetchLists(): ApiResult<List<UserListSummary>> =
         when (val result = apolloClient.query(ViewerListsQuery(PageSize.STAR_LISTS)).executeAsApiResult()) {
             is ApiResult.Failure -> result
             is ApiResult.Success -> safeCall {
@@ -217,8 +221,6 @@ class StarRepository @Inject constructor(
     }
 
     suspend fun createList(name: String, description: String?, isPrivate: Boolean): ApiResult<UserListSummary> {
-        // 新建列表后，横排 Chip 列表数量变了，主动失效缓存
-        listsCache.invalidate(Unit)
         // Mutation 返回体只读取列表项目总数，不加载列表项目。
         return when (val result = apolloClient.mutation(
             CreateListMutation(
@@ -231,6 +233,7 @@ class StarRepository @Inject constructor(
             is ApiResult.Success -> safeCall {
                 val list = result.data.createUserList?.list
                     ?: throw UserVisibleException(R.string.error_list_create_failed)
+                listsMutex.withLock { listsCache.invalidate(Unit) }
                 list.toSummary()
             }
         }
@@ -245,7 +248,7 @@ class StarRepository @Inject constructor(
             UpdateListsForItemMutation(itemId, listIds.toList()),
         ).executeAsApiResult()) {
             is ApiResult.Failure -> result
-            is ApiResult.Success -> safeCall { }
+            is ApiResult.Success -> safeCall { listsMutex.withLock { listsCache.invalidate(Unit) } }
         }
 
     /** 编辑列表：改名/改描述/切私有，只传要改的字段，其余传 null 表示不改 */

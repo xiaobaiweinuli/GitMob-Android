@@ -346,9 +346,13 @@
     <string name="repo_sync_merge_hint">Keep current commits. Stop on conflicts without forcing an overwrite.</string>
     <string name="repo_sync_discard">Discard commits and match upstream</string>
     <string name="repo_sync_discard_title">Discard this branch\'s commits?</string>
+    <plurals name="repo_sync_discard_count">
+        <item quantity="one">Discard %1$d commit and match upstream</item>
+        <item quantity="other">Discard %1$d commits and match upstream</item>
+    </plurals>
     <plurals name="repo_sync_discard_warning">
-        <item quantity="one">Discard %1$d ahead commit and force the branch to match upstream. Back up first; recovery is not guaranteed. Protection rules or cross-network object restrictions may reject the update.</item>
-        <item quantity="other">Discard %1$d ahead commits and force the branch to match upstream. Back up first; recovery is not guaranteed. Protection rules or cross-network object restrictions may reject the update.</item>
+        <item quantity="one">Remove %1$d commit from this branch\'s history and force it to match upstream. Back up first; recovery is not guaranteed. Protection rules or cross-network object restrictions may reject the update.</item>
+        <item quantity="other">Remove %1$d commits from this branch\'s history and force it to match upstream. Back up first; recovery is not guaranteed. Protection rules or cross-network object restrictions may reject the update.</item>
     </plurals>
     <string name="repo_sync_confirm_branch">Enter the current branch name to confirm</string>
     <string name="repo_sync_current_head">Current SHA: %1$s</string>

@@ -49,6 +49,40 @@ class RepoCodeViewModelTest {
     val mainDispatcherRule = MainDispatcherRule()
 
     @Test
+    fun `unrelated history allows only guarded discard with known count and write permission`() = runTest {
+        val info = syncInfo().copy(status = RepoForkSyncStatus.NO_COMMON_ANCESTOR, currentHistoryCount = 154)
+        val repository = mockk<RepoGitRepository>()
+        val pullRequests = mockk<RepoPullRequestRepository>()
+        val vm = syncViewModel(repository, pullRequests, comparison = info)
+        assertEquals(154, vm.state.value.syncInfo?.discardCount)
+        vm.mergeUpstream()
+        vm.showSyncPullRequestConfirmation(true)
+        vm.openSyncPullRequest({}, {})
+        assertFalse(vm.state.value.showSyncPullRequestConfirmation)
+        coVerify(exactly = 0) { repository.mergeUpstream(any(), any(), any()) }
+        coVerify(exactly = 0) { pullRequests.findOpenPullRequest(any(), any(), any(), any(), any()) }
+        vm.showDiscardConfirmation(true)
+        assertTrue(vm.state.value.showDiscardConfirmation)
+        vm.discardAndAlign("Main")
+        coVerify(exactly = 0) { repository.forceAlignFork(any(), any(), any()) }
+        coEvery { repository.forceAlignFork("viewer", "fork", info) } returns ApiResult.Failure(ApiError.Forbidden)
+        vm.discardAndAlign("main")
+        coVerify(exactly = 1) { repository.forceAlignFork("viewer", "fork", info) }
+        vm.viewModelScope.cancel()
+
+        for (blocked in listOf(info.copy(currentHistoryCount = null), info.copy(currentHistoryCount = 0))) {
+            val unavailable = syncViewModel(mockk(), comparison = blocked)
+            unavailable.showDiscardConfirmation(true)
+            assertFalse(unavailable.state.value.showDiscardConfirmation)
+            unavailable.viewModelScope.cancel()
+        }
+        val readOnly = syncViewModel(mockk(), permission = RepoPermission.READ, comparison = info)
+        readOnly.showDiscardConfirmation(true)
+        assertFalse(readOnly.state.value.showDiscardConfirmation)
+        readOnly.viewModelScope.cancel()
+    }
+
+    @Test
     fun `folder export reports progress and writes generated zip`() = runTest {
         val repository = mockk<RepoGitRepository>()
         coEvery { repository.getCodeTree("o", "r", "main", "docs") } returns ApiResult.Success(tree())

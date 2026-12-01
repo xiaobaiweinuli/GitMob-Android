@@ -361,7 +361,8 @@ private fun ForkSyncDialog(
     val direction = if (info?.upstreamOwner != null && info.upstreamName != null) {
         stringResource(R.string.repo_sync_direction, info.upstreamOwner, info.upstreamName, info.branch, owner, name)
     } else null
-    if (state.showDiscardConfirmation && info != null) {
+    if (state.showDiscardConfirmation && info != null && state.canDiscardAndAlign) {
+        val discardCount = requireNotNull(info.discardCount)
         var confirmation by remember(info.branch, info.currentOid, info.upstreamOid) { mutableStateOf("") }
         AlertDialog(
             onDismissRequest = hideDiscard,
@@ -371,7 +372,7 @@ private fun ForkSyncDialog(
             text = {
                 Column(Modifier.heightIn(max = 480.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     direction?.let { Text(it) }
-                    Text(pluralStringResource(R.plurals.repo_sync_discard_warning, info.aheadBy, info.aheadBy), color = MaterialTheme.colorScheme.error)
+                    Text(pluralStringResource(R.plurals.repo_sync_discard_warning, discardCount, discardCount), color = MaterialTheme.colorScheme.error)
                     info.currentOid?.let { Text(stringResource(R.string.repo_sync_current_head, it.take(12))) }
                     info.upstreamOid?.let { Text(stringResource(R.string.repo_sync_upstream_head, it.take(12))) }
                     OutlinedTextField(
@@ -470,20 +471,23 @@ private fun ForkSyncContent(
                     )
                 }
                 if (info.behindBy == 0) Text(stringResource(R.string.repo_sync_up_to_date))
-                if (!state.capabilities.canPush) Text(stringResource(R.string.repo_sync_no_permission))
                 if (state.syncHasConflict) Text(stringResource(R.string.repo_sync_conflict), color = MaterialTheme.colorScheme.error)
                 if (info.behindBy > 0) Text(stringResource(R.string.repo_sync_merge_hint), style = MaterialTheme.typography.bodySmall)
-                if (info.aheadBy > 0 && state.capabilities.canPush) {
-                    TextButton(
-                        onClick = showDiscard,
-                        enabled = !state.isSyncBusy,
-                        colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
-                        shapes = ButtonDefaults.shapes(), contentPadding = ButtonDefaults.TextButtonContentPadding,
-                    ) { Text(stringResource(R.string.repo_sync_discard)) }
-                }
                 if (info.behindBy > 0 && state.tree?.isArchived == false) {
                     TextButton(onClick = pullRequest, enabled = !state.isSyncBusy, shapes = ButtonDefaults.shapes(), contentPadding = ButtonDefaults.TextButtonContentPadding) { ActionButtonContent(busy = state.isCheckingSyncPullRequest, label = stringResource(R.string.repo_sync_pr)) }
                 }
+            }
+        }
+        if (info.status == RepoForkSyncStatus.READY || info.status == RepoForkSyncStatus.NO_COMMON_ANCESTOR) {
+            if (!state.capabilities.canPush) Text(stringResource(R.string.repo_sync_no_permission))
+            if (state.canDiscardAndAlign) {
+                val discardCount = requireNotNull(info.discardCount)
+                TextButton(
+                    onClick = showDiscard,
+                    enabled = !state.isSyncBusy,
+                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                    shapes = ButtonDefaults.shapes(), contentPadding = ButtonDefaults.TextButtonContentPadding,
+                ) { Text(pluralStringResource(R.plurals.repo_sync_discard_count, discardCount, discardCount)) }
             }
         }
     }

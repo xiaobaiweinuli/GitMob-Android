@@ -57,6 +57,12 @@ sealed class RepoUpdateEvent {
         val stargazerCount: Int,
     ) : RepoUpdateEvent()
 
+    data class StarListsChanged(
+        override val owner: String,
+        override val name: String,
+        val listIds: Set<String>,
+    ) : RepoUpdateEvent()
+
     /** 未关闭 Issue 数变化（新建/关闭/重开一个 Issue 后，详情页菜单上的数字要联动） */
     data class IssueCountChanged(
         override val owner: String,

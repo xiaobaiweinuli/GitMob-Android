@@ -56,6 +56,27 @@ class RepoGitCompareTest {
     fun tearDown() = server.close()
 
     @Test
+    fun `unrelated fork keeps history count and uses guarded force alignment`() = runTest(accounts.context) {
+        server.enqueue(MockResponse(body = forkGraphJson()))
+        server.enqueue(MockResponse(code = 404, body = """{"message":"No common ancestor between upstream and fork."}"""))
+        val sync = (repository.getForkSync("viewer", "fork", "main") as ApiResult.Success).data
+        assertEquals(RepoForkSyncStatus.NO_COMMON_ANCESTOR, sync.status)
+        assertEquals(0, sync.aheadBy)
+        assertEquals(154, sync.discardCount)
+        server.takeRequest()
+        server.takeRequest()
+
+        server.enqueue(MockResponse(body = forkGraphJson()))
+        server.enqueue(MockResponse(body = """{"data":{"updateRefs":{"clientMutationId":"gitmob"}}}"""))
+        assertTrue(repository.forceAlignFork("viewer", "fork", sync) is ApiResult.Success)
+        server.takeRequest()
+        val mutation = requireNotNull(server.takeRequest().body).utf8()
+        assertTrue(mutation.contains("\"beforeOid\":\"forksha\""))
+        assertTrue(mutation.contains("\"afterOid\":\"upsha\""))
+        assertTrue(mutation.contains("\"force\":true"))
+    }
+
+    @Test
     fun `same repository comparison encodes slashes in refs`() = runTest(accounts.context) {
         server.enqueue(MockResponse(body = compareJson()))
 
@@ -113,6 +134,8 @@ class RepoGitCompareTest {
         val sync = (result as ApiResult.Success).data
         assertEquals(RepoForkSyncStatus.READY, sync.status)
         assertEquals(2, sync.aheadBy)
+        assertEquals(154, sync.currentHistoryCount)
+        assertEquals(2, sync.discardCount)
         assertEquals(3, sync.behindBy)
         assertEquals("/graphql", server.takeRequest().target)
         assertEquals(
@@ -261,7 +284,7 @@ class RepoGitCompareTest {
             "repository": {
               "id": "fork-id",
               "isFork": true,
-              "ref": {"target": {"__typename": "Commit", "oid": "$currentOid"}},
+              "ref": {"target": {"__typename": "Commit", "oid": "$currentOid", "history": {"totalCount": 154}}},
               "parent": {
                 "id": "upstream-id",
                 "name": "repo",

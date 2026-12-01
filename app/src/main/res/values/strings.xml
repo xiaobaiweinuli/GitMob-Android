@@ -347,8 +347,11 @@
     <string name="repo_sync_merge_hint">保留当前分支的提交；发生冲突时停止，不强制覆盖。</string>
     <string name="repo_sync_discard">丢弃提交并对齐上游</string>
     <string name="repo_sync_discard_title">丢弃当前分支的提交？</string>
+    <plurals name="repo_sync_discard_count">
+        <item quantity="other">丢弃 %1$d 个提交并对齐上游</item>
+    </plurals>
     <plurals name="repo_sync_discard_warning">
-        <item quantity="other">将丢弃 %1$d 个领先提交，强制对齐上游。请自行备份；客户端不能保证恢复。保护规则或跨网络对象限制可能拒绝更新。</item>
+        <item quantity="other">将从当前分支历史中移出 %1$d 个提交，强制对齐上游。请自行备份；客户端不能保证恢复。保护规则或跨网络对象限制可能拒绝更新。</item>
     </plurals>
     <string name="repo_sync_confirm_branch">输入当前分支名以确认</string>
     <string name="repo_sync_current_head">当前 SHA：%1$s</string>

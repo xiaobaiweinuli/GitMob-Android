@@ -149,7 +149,15 @@ data class RepoForkSyncInfo(
     val status: RepoForkSyncStatus,
     val aheadBy: Int = 0,
     val behindBy: Int = 0,
-)
+    val currentHistoryCount: Int? = null,
+) {
+    val discardCount: Int?
+        get() = when (status) {
+            RepoForkSyncStatus.READY -> aheadBy
+            RepoForkSyncStatus.NO_COMMON_ANCESTOR -> currentHistoryCount
+            else -> null
+        }
+}
 
 data class PagedRepoCommits(
     val repositoryId: String,

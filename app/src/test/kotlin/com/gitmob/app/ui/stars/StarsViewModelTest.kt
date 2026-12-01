@@ -23,6 +23,10 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -78,6 +82,64 @@ class StarsViewModelTest {
         hasNextPage = hasNext,
         endCursor = if (hasNext) "cur" else null,
     )
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun `membership event replaces pending counts and pagination with fresh selected list`() = runTest(accounts.context) {
+        val stars = mockk<StarRepository>()
+        val events = RepoUpdateEventBus()
+        val oldCounts = CompletableDeferred<ApiResult<List<UserListSummary>>>()
+        val oldPage = CompletableDeferred<ApiResult<PagedStarredRepos>>()
+        coEvery { stars.getLists() } coAnswers { withContext(NonCancellable) { oldCounts.await() } }
+        coEvery { stars.getViewerStarred(after = null) } returns ApiResult.Success(fakeStarred("all", 2))
+        coEvery { stars.getListItems("L1", null) } returns ApiResult.Success(fakeStarred("list", 2, hasNext = true))
+        coEvery { stars.getListItems("L1", "cur") } coAnswers { withContext(NonCancellable) { oldPage.await() } }
+        val vm = StarsViewModel(stars, events, ErrorEventBus(), accounts.session)
+        vm.loadIfNeeded()
+        vm.selectFilter(StarFilter.ByList(fakeLists().first()))
+        vm.loadMore()
+        val freshLists = fakeLists().map { it.copy(itemCount = 1) }
+        coEvery { stars.getListsFresh() } returns ApiResult.Success(freshLists)
+        coEvery { stars.getListItems("L1", null) } returns ApiResult.Success(fakeStarred("list", 1))
+        events.emit(RepoUpdateEvent.StarListsChanged("list", "repo2", emptySet()))
+        oldCounts.complete(ApiResult.Success(fakeLists()))
+        oldPage.complete(ApiResult.Success(fakeStarred("old", 3)))
+        advanceUntilIdle()
+        assertEquals(freshLists, vm.state.value.lists)
+        assertEquals(1, (vm.state.value.selectedFilter as StarFilter.ByList).list.itemCount)
+        assertEquals(1, vm.state.value.totalCount)
+        assertEquals(listOf("list-1"), vm.state.value.repos.map { it.id })
+        assertFalse(vm.state.value.isLoadingMore)
+        coVerify(exactly = 1) { stars.getViewerStarred(after = null) }
+        vm.viewModelScope.cancel()
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun `successful list assignment broadcasts and refreshes counts without reloading all stars`() = runTest {
+        val stars = mockk<StarRepository>()
+        val events = RepoUpdateEventBus()
+        coEvery { stars.getLists() } returns ApiResult.Success(fakeLists())
+        coEvery { stars.getViewerStarred(after = null) } returns ApiResult.Success(fakeStarred("repo", 1))
+        coEvery { stars.getListsContaining("repo-1") } returns ApiResult.Success(setOf("L1"))
+        coEvery { stars.updateListsForItem("repo-1", emptySet()) } returns ApiResult.Success(Unit)
+        val refreshed = fakeLists().map { it.copy(itemCount = 2) }
+        coEvery { stars.getListsFresh() } returns ApiResult.Success(refreshed)
+        val vm = StarsViewModel(stars, events, ErrorEventBus(), accounts.session)
+        vm.loadIfNeeded()
+        events.eventsFor(accounts.session.epoch).test {
+            vm.openAddToList(vm.state.value.repos.single())
+            vm.toggleListSelection("L1")
+            vm.confirmAddToList()
+            assertEquals(RepoUpdateEvent.StarListsChanged("repo", "repo1", emptySet()), awaitItem())
+            cancelAndIgnoreRemainingEvents()
+        }
+        advanceUntilIdle()
+        assertNull(vm.state.value.addToListTarget)
+        assertEquals(refreshed, vm.state.value.lists)
+        coVerify(exactly = 1) { stars.getViewerStarred(after = null) }
+        vm.viewModelScope.cancel()
+    }
 
     @Test
     fun `初次加载成功时填充lists和repos以及totalCount`() = runTest {
@@ -145,6 +207,7 @@ class StarsViewModelTest {
         val page = fakeStarred("same", 1)
         val membership = setOf("L1", "L2")
         coEvery { starRepo.getLists() } returns ApiResult.Success(fakeLists())
+        coEvery { starRepo.getListsFresh() } returns ApiResult.Success(fakeLists())
         coEvery { starRepo.getViewerStarred(null) } returns ApiResult.Success(page)
         coEvery { starRepo.getListItems("L1", null) } returns ApiResult.Success(page.copy(items = page.items.map { it.copy() }))
         coEvery { starRepo.getListsContaining("same-1") } returns ApiResult.Success(membership)

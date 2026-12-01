@@ -18,7 +18,6 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -60,6 +59,8 @@ class StarsViewModel @Inject constructor(
     private var endCursor: String? = null
     private var loadedOnce = false
     private var addToListJob: Job? = null
+    private var listsJob: Job? = null
+    private var reposJob: Job? = null
 
     init {
         observeRepoUpdates()
@@ -73,8 +74,15 @@ class StarsViewModel @Inject constructor(
     private fun observeRepoUpdates() {
         viewModelScope.launch {
             repoUpdateEventBus.eventsFor(accountEpoch)
-                .filterIsInstance<RepoUpdateEvent.StarChanged>()
                 .collect { event ->
+                    if (event is RepoUpdateEvent.StarListsChanged) {
+                        if (loadedOnce) {
+                            loadLists(refresh = true)
+                            if (_state.value.selectedFilter is StarFilter.ByList) loadRepos()
+                        }
+                        return@collect
+                    }
+                    if (event !is RepoUpdateEvent.StarChanged) return@collect
                     _state.update { state ->
                         if (!event.isStarred) {
                             state.copy(repos = state.repos.filterNot { it.ownerLogin == event.owner && it.name == event.name })
@@ -97,10 +105,20 @@ class StarsViewModel @Inject constructor(
         loadRepos()
     }
 
-    private fun loadLists() {
-        viewModelScope.launch {
-            when (val result = starRepository.getLists()) {
-                is ApiResult.Success -> _state.update { it.copy(lists = result.data) }
+    private fun loadLists(refresh: Boolean = false) {
+        listsJob?.cancel()
+        listsJob = viewModelScope.launch {
+            val result = if (refresh) starRepository.getListsFresh() else starRepository.getLists()
+            ensureActive()
+            when (result) {
+                is ApiResult.Success -> _state.update { state ->
+                    val selected = (state.selectedFilter as? StarFilter.ByList)?.list
+                    state.copy(
+                        lists = result.data,
+                        selectedFilter = result.data.find { it.id == selected?.id }
+                            ?.let { StarFilter.ByList(it) } ?: state.selectedFilter,
+                    )
+                }
                 is ApiResult.Failure -> errorEventBus.emit(result.error)
             }
         }
@@ -112,39 +130,34 @@ class StarsViewModel @Inject constructor(
         loadRepos()
     }
 
-    fun loadRepos() {
-        viewModelScope.launch {
-            _state.update { it.copy(isLoading = true, loadFailed = false) }
-            applyFirstPage(fetch(after = null))
-        }
-    }
-
-    fun refresh() {
-        viewModelScope.launch {
-            _state.update { it.copy(isRefreshing = true) }
-            refreshLists()
-            val result = when (val filter = _state.value.selectedFilter) {
-                StarFilter.All -> starRepository.getAllViewerStarredFresh()
-                is StarFilter.ByList -> starRepository.getListItems(filter.list.id, after = null)
+    fun loadRepos(refresh: Boolean = false) {
+        reposJob?.cancel()
+        val filter = _state.value.selectedFilter
+        _state.update { it.copy(isLoading = !refresh, isRefreshing = refresh, isLoadingMore = false, loadFailed = false) }
+        reposJob = viewModelScope.launch {
+            val result = if (refresh && filter == StarFilter.All) {
+                starRepository.getAllViewerStarredFresh()
+            } else {
+                fetch(after = null, filter = filter)
             }
+            ensureActive()
             applyFirstPage(result)
         }
     }
 
-    /** 下拉刷新列表 chip 时绕过列表缓存，确保数量和名称都是最新值。 */
-    private suspend fun refreshLists() {
-        when (val result = starRepository.getListsFresh()) {
-            is ApiResult.Success -> _state.update { it.copy(lists = result.data) }
-            is ApiResult.Failure -> errorEventBus.emit(result.error)
-        }
+    fun refresh() {
+        loadLists(refresh = true)
+        loadRepos(refresh = true)
     }
 
     fun loadMore() {
         val current = _state.value
-        if (current.isLoadingMore || !current.hasNextPage) return
-        viewModelScope.launch {
+        if (current.isLoading || current.isRefreshing || current.isLoadingMore || !current.hasNextPage) return
+        reposJob = viewModelScope.launch {
             _state.update { it.copy(isLoadingMore = true) }
-            when (val result = fetch(after = endCursor)) {
+            val result = fetch(after = endCursor, filter = current.selectedFilter)
+            ensureActive()
+            when (result) {
                 is ApiResult.Success -> {
                     endCursor = result.data.endCursor
                     _state.update {
@@ -251,8 +264,8 @@ class StarsViewModel @Inject constructor(
         }
     }
 
-    private suspend fun fetch(after: String?): ApiResult<PagedStarredRepos> =
-        when (val filter = _state.value.selectedFilter) {
+    private suspend fun fetch(after: String?, filter: StarFilter): ApiResult<PagedStarredRepos> =
+        when (filter) {
             StarFilter.All -> starRepository.getViewerStarred(after = after)
             is StarFilter.ByList -> starRepository.getListItems(filter.list.id, after)
         }
@@ -349,15 +362,15 @@ class StarsViewModel @Inject constructor(
         _state.update { it.copy(isSavingAddToList = true) }
         viewModelScope.launch {
             when (val result = starRepository.updateListsForItem(target.id, selection)) {
-                is ApiResult.Success -> _state.update {
-                    it.copy(isSavingAddToList = false, addToListTarget = null)
+                is ApiResult.Success -> {
+                    _state.update { it.copy(isSavingAddToList = false, addToListTarget = null) }
+                    repoUpdateEventBus.emit(RepoUpdateEvent.StarListsChanged(target.ownerLogin, target.name, selection))
                 }
                 is ApiResult.Failure -> {
                     errorEventBus.emit(result.error)
                     _state.update { it.copy(isSavingAddToList = false) }
                 }
             }
-            loadLists() // 列表内的数量可能变了，刷新一下 chip 计数
         }
     }
 }
