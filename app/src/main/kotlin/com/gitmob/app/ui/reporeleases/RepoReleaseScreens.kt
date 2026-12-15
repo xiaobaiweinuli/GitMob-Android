@@ -41,6 +41,7 @@ import com.gitmob.app.ui.common.RepositoryContextTitle
 import com.gitmob.app.ui.common.MarkdownBodyEditor
 import com.gitmob.app.ui.common.MarkdownEditorTab
 import com.gitmob.app.ui.common.MarkdownEditorToolbar
+import com.gitmob.app.ui.common.NavigationDocument
 import com.gitmob.app.ui.common.rememberSoraEditorController
 import com.gitmob.app.ui.common.ActionButtonContent
 import com.gitmob.app.ui.common.ActionIconButton
@@ -103,6 +104,12 @@ fun RepoReleaseDetailScreen(owner: String, name: String, tag: String?, releaseId
                 .takeIf { it.content.isNotBlank() }
         }
     }
+    val document = remember(translationTarget) {
+        translationTarget?.takeIf { it.html }?.let { NavigationDocument(null) }
+    }
+    DisposableEffect(document) {
+        onDispose { document?.close() }
+    }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         uri?.let(viewModel::uploadAsset)
     }
@@ -124,7 +131,7 @@ fun RepoReleaseDetailScreen(owner: String, name: String, tag: String?, releaseId
         }
     }, windowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)) }, contentWindowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)) { padding ->
         when { state.isLoading && state.release == null -> Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) { CircularProgressIndicator() }; state.loadFailed -> ReleaseRetry(viewModel::retry); state.release != null -> LazyColumn(Modifier.fillMaxSize().padding(padding), contentPadding = PaddingValues(bottom = 24.dp)) { item { val release = state.release!!; Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { Text(release.name ?: release.tagName, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold); Text("${release.tagName} · ${release.targetCommitish}"); Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { StatusBadge(label = { Text(stringResource(if (release.draft) R.string.release_draft else if (release.prerelease) R.string.release_prerelease else R.string.release_published)) }); Text(formatDateTime(release.publishedAt ?: release.createdAt)) } }; translationTarget?.let { target ->
-            if (target.html) TranslationHtml(target.key, target.content, Modifier.fillMaxWidth())
+            if (target.html) TranslationHtml(target.key, target.content, Modifier.fillMaxWidth(), navigationDocument = document)
             else TranslationText(target, Modifier.padding(horizontal = 16.dp), showStatus = true)
         } }; item { Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) { Text(stringResource(R.string.release_assets), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f)); if (state.capabilities.canPush) ActionIconButton(onClick = { picker.launch(arrayOf("*/*")) }, enabled = !state.upload.isActive && !state.isLoading) { ActionProgressIcon(busy = state.upload.isActive, busyDescription = stringResource(R.string.release_asset_uploading)) { Icon(Icons.Default.UploadFile, stringResource(R.string.release_upload_asset)) } } } }; item { ReleaseAssetUploadStatus(state.upload, state.isLoading, viewModel::cancelUpload, viewModel::load) }; items(state.release!!.assets, key = { it.id }) { asset -> val opening = asset.id in state.openingAssetIds; androidx.compose.foundation.layout.Box(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
             ListItem(content = { Text(asset.name) }, supportingContent = { Text(pluralStringResource(R.plurals.release_asset_meta, asset.downloadCount, asset.downloadCount, Formatter.formatShortFileSize(context, asset.size))) }, trailingContent = { Row { if (state.capabilities.canPush) ActionIconButton(onClick = { editorAsset = asset }) { Icon(Icons.Default.Edit, stringResource(R.string.common_edit)) }; ActionIconButton(onClick = { viewModel.downloadAsset(asset) }, enabled = !opening) { ActionProgressIcon(busy = opening, busyDescription = stringResource(R.string.common_download)) { Icon(Icons.Default.Download, stringResource(R.string.common_download)) } }; if (state.capabilities.canPush) ActionIconButton(onClick = { viewModel.confirmDeleteAsset(asset) }) { Icon(Icons.Default.Delete, stringResource(R.string.common_delete)) } } }, shapes = ListItemDefaults.shapes(shape = MaterialTheme.shapes.large), colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh))

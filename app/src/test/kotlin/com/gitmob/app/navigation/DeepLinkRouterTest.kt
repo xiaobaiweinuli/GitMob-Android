@@ -176,6 +176,13 @@ class DeepLinkRouterTest {
     fun `发行版和贡献者链接解析`() {
         assertEquals(DeepLinkDestination.ReleaseList("owner", "repo"), direct(Uri.parse("https://github.com/owner/repo/releases")))
         assertEquals(DeepLinkDestination.ReleaseDetail("owner", "repo", "v1.0.0"), direct(Uri.parse("https://github.com/owner/repo/releases/tag/v1.0.0")))
+        assertEquals(DeepLinkDestination.ReleaseDetail("owner", "repo", "mobile/v1"), direct(Uri.parse("https://github.com/owner/repo/releases/tag/mobile/v1")))
         assertEquals(DeepLinkDestination.Contributors("owner", "repo"), direct(Uri.parse("https://github.com/owner/repo/graphs/contributors")))
+    }
+
+    @Test fun releaseDownloadsAndUnsupportedPathsDoNotOpenReleaseList() {
+        for (path in listOf("download/v2.1.2/app.apk", "latest/download/app.zip", "latest", "new", "edit/v1", "tag")) {
+            assertEquals(path, DeepLinkDestination.Unsupported, direct(Uri.parse("https://github.com/o/r/releases/$path")))
+        }
     }
 }

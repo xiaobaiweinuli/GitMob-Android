@@ -1,6 +1,10 @@
 package com.gitmob.app.ui.reporeleases
 
 import android.content.Context
+import android.view.View
+import android.webkit.WebView
+import androidx.compose.ui.platform.LocalView
+import androidx.core.view.allViews
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModelStore
 import androidx.compose.material3.MaterialTheme
@@ -27,9 +31,11 @@ import com.gitmob.app.core.event.RepoUpdateEventBus
 import com.gitmob.app.core.permission.RepoPermission
 import com.gitmob.app.core.permission.toCapabilities
 import com.gitmob.app.data.model.RepoRelease
+import com.gitmob.app.data.model.RepoReleaseAsset
 import com.gitmob.app.data.repository.RepoReleaseRepository
 import com.gitmob.app.testutil.AccountSessionRule
 import com.gitmob.app.testutil.MainDispatcherRule
+import com.gitmob.app.ui.common.MarkdownWebViewTest.CountingWebViewShadow
 import io.mockk.*
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.runTest
@@ -40,6 +46,7 @@ import org.junit.Test
 import org.junit.rules.RuleChain
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
@@ -59,14 +66,38 @@ class RepoReleaseDetailScreenTest {
     private fun text(id: Int) = ApplicationProvider.getApplicationContext<Context>().getString(id)
     private val translationVm = mockk<TranslationViewModel>(relaxed = true)
     private val translationConfig = TranslationConfiguration(TranslationPreferences(enabled = true))
+    private lateinit var root: View
     private fun show(translation: TranslationUiState = TranslationUiState()) {
         compose.setContent {
+            root = LocalView.current.rootView
             MaterialTheme {
                 CompositionLocalProvider(LocalTranslationController provides TranslationController(translation, translationVm) {}) {
                     RepoReleaseDetailScreen("o", "r", null, 7, RepoPermission.WRITE, {}, {}, { _, _ -> }, {}, vm)
                 }
             }
         }
+    }
+
+    @Test
+    @Config(shadows = [CountingWebViewShadow::class])
+    fun releaseNotesSurviveScrollingThroughAssetsAndRefreshWhenEdited() {
+        val assets = List(30) { RepoReleaseAsset(it.toLong(), "$it.zip", null, "application/zip", "uploaded", 100, 0, "", "") }
+        val current = release.copy(bodyHtml = "<p>Release notes</p>", assets = assets)
+        state.value = state.value.copy(release = current)
+        show()
+        fun notes() = root.allViews.filterIsInstance<WebView>().firstOrNull()
+        compose.waitUntil(5_000) { notes() != null }
+        val original = compose.runOnIdle { requireNotNull(notes()) }
+        val list = compose.onNode(hasScrollToIndexAction())
+        list.performScrollToIndex(assets.size)
+        compose.runOnIdle { assertNull(notes()) }
+        list.performScrollToIndex(0)
+        compose.runOnIdle {
+            assertSame(original, notes())
+            assertEquals(1, (shadowOf(original) as CountingWebViewShadow).pageLoads)
+            state.value = state.value.copy(release = current.copy(bodyHtml = "<p>Updated notes</p>"))
+        }
+        compose.waitUntil(5_000) { notes()?.let { shadowOf(it).lastLoadDataWithBaseURL?.data?.contains("Updated notes") } == true }
     }
 
     @Test fun readOnlyReleaseCanTranslateHtmlFromOverflowMenu() {

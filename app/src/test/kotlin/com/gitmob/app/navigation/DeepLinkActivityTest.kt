@@ -78,11 +78,14 @@ class DeepLinkActivityTest {
         assertTrue(activity.isFinishing)
     }
 
-    @Test fun siteAndDeferredComparisonsOpenUnchangedInBrowser() {
+    @Test fun unsupportedLinksOpenUnchangedInBrowser() {
         for (url in listOf("https://github.com/trending/kotlin?since=weekly#top", "https://github.com/collections",
+            "https://github.com/o/r/releases/download/v2.1.2/app%20arm64.apk?download=1#asset",
+            "https://github.com/o/r/releases/latest/download/app.zip",
             "https://github.com/o/r/compare/main..dev?expand=1#diff-1", "https://github.com/o/r/compare/main...fork:dev")) {
             val activity = launch(url)
             val intent = shadowOf(activity).nextStartedActivity
+            assertEquals(Intent.ACTION_VIEW, intent.action)
             assertEquals(url, intent.dataString)
             assertTrue(intent.selector!!.hasCategory(Intent.CATEGORY_APP_BROWSER))
             assertFalse(intent.hasExtra(EXTRA_DEEP_LINK_REQUEST))

@@ -145,10 +145,14 @@ object DeepLinkRouter {
                 if (runId != null) DeepLinkDestination.WorkflowRun(owner, repo, runId)
                 else DeepLinkDestination.Actions(owner, repo)
             }
-            "releases" -> {
-                val tag = if (segments.getOrNull(3) == "tag") segments.drop(4).joinToString("/") else ""
-                if (tag.isNotBlank()) DeepLinkDestination.ReleaseDetail(owner, repo, tag)
-                else DeepLinkDestination.ReleaseList(owner, repo)
+            "releases" -> when (segments.getOrNull(3)) {
+                null -> DeepLinkDestination.ReleaseList(owner, repo)
+                "tag" -> {
+                    val tag = segments.drop(4).joinToString("/")
+                    if (tag.isNotBlank()) DeepLinkDestination.ReleaseDetail(owner, repo, tag)
+                    else DeepLinkDestination.Unsupported
+                }
+                else -> DeepLinkDestination.Unsupported
             }
             "graphs" -> if (segments.getOrNull(3) == "contributors") {
                 DeepLinkDestination.Contributors(owner, repo)
