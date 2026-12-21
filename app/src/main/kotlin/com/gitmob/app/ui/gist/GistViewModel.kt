@@ -34,6 +34,8 @@ data class GistCategoryUiState(
 )
 
 data class GistUiState(
+    /** 本地搜索关键字；空串表示不过滤。 */
+    val query: String = "",
     val selectedCategory: GistCategory = GistCategory.ALL,
     val selectedSort: GistSort = GistSort.RECENTLY_UPDATED,
     val selectedVisibility: GistVisibility = GistVisibility.ALL,
@@ -60,6 +62,19 @@ data class GistUiState(
         get() = current.isLoadingMore
     val loadFailed: Boolean
         get() = current.loadFailed
+
+    /** 按关键字过滤后的列表，匹配描述、文件名与 owner。 */
+    val visibleItems: List<GistListItem>
+        get() {
+            val keyword = query.trim()
+            if (keyword.isEmpty()) return items
+            return items.filter { gist ->
+                gist.description?.contains(keyword, ignoreCase = true) == true ||
+                    gist.ownerLogin?.contains(keyword, ignoreCase = true) == true ||
+                    // 预览文件名也参与匹配，方便按文件找 gist
+                    gist.previewFile?.name?.contains(keyword, ignoreCase = true) == true
+            }
+        }
 }
 
 @HiltViewModel
@@ -150,6 +165,14 @@ class GistViewModel @Inject constructor(
         val current = _state.value
         loadFirstPage(current.selectedCategory, current.selectedSort, current.selectedVisibility, preserveItems = false)
     }
+
+    /** 本地搜索：只过滤已加载的条目，不重新请求。 */
+    fun updateQuery(value: String) {
+        if (_state.value.query == value) return
+        _state.update { it.copy(query = value) }
+    }
+
+    fun clearQuery() = updateQuery("")
 
     fun loadMore() {
         val snapshot = _state.value

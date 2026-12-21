@@ -2,16 +2,11 @@
 <resources>
     <string name="acceleration_network">Network</string>
     <string name="acceleration_title">Network acceleration</string>
-    <string name="acceleration_entry">%1$s · Custom raw acceleration</string>
     <string name="acceleration_disabled">Disabled</string>
-    <string name="acceleration_enable">Enable network acceleration</string>
-    <string name="acceleration_enabled_summary">New raw resources use the selected service</string>
-    <string name="acceleration_disabled_summary">Use original links when disabled</string>
     <string name="acceleration_empty">No services added yet</string>
     <string name="acceleration_empty_summary">Add a service you trust.\nTesting automatically selects an available service.</string>
     <string name="acceleration_test">Test response</string>
     <string name="acceleration_stop">Stop testing</string>
-    <string name="acceleration_testing">Testing</string>
     <string name="acceleration_add">Add service</string>
     <string name="acceleration_edit">Edit service</string>
     <string name="acceleration_name">Service name</string>
@@ -25,8 +20,23 @@
     <string name="acceleration_delete_message">Delete “%1$s”?</string>
     <string name="acceleration_delete_active">This service is in use. Deleting it disables acceleration and restores original links.</string>
     <string name="acceleration_delete">Delete</string>
-    <string name="acceleration_choose">Select a service below</string>
     <string name="acceleration_millis">%1$d ms</string>
     <string name="acceleration_timeout">Timed out</string>
     <string name="acceleration_failed">Failed</string>
+    <string name="acceleration_invalid_proxy">Enter a valid host and a port between 1 and 65535</string>
+
+
+    <string name="acceleration_mode_hint">Pick one way to reach GitHub; only one is active at a time.</string>
+    <string name="acceleration_mode_direct">Direct to GitHub</string>
+    <string name="acceleration_mode_direct_summary">No mirror or proxy, connect to the official endpoints</string>
+    <string name="acceleration_mode_mirror">Mirror acceleration</string>
+    <string name="acceleration_mode_mirror_summary">Only speeds up raw resources (images, scripts, files); API calls stay direct</string>
+    <string name="acceleration_mode_proxy">Custom proxy</string>
+    <string name="acceleration_mode_proxy_summary">Route every request through an HTTP / SOCKS5 proxy</string>
+
+    <string name="acceleration_proxy_url">Proxy URL</string>
+    <string name="acceleration_proxy_empty">No proxies yet</string>
+    <string name="acceleration_proxy_hint">HTTP / HTTPS / SOCKS5, credentials allowed in the URL.</string>
+    <string name="acceleration_proxy_formats">Accepts http://, https://, socks5://, socks5h://. With auth: socks5h://user:pass@host:port. socks5h resolves DNS remotely.</string>
+    <string name="acceleration_testing">Testing…</string>
 </resources>

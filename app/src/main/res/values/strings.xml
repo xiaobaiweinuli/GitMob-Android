@@ -86,6 +86,8 @@
     <string name="settings_section_app">应用</string>
     <string name="settings_about">关于</string>
     <string name="settings_about_summary">版本、项目与社区信息</string>
+    <string name="settings_open_links_title">打开方式</string>
+    <string name="settings_open_links_summary">需在系统设置里批准域名</string>
     <string name="settings_section_account">账号</string>
     <string name="settings_logout">退出登录</string>
     <string name="download_opened_externally">已交给系统打开下载链接</string>
@@ -1116,4 +1118,40 @@
     <string name="shortcuts_menu_count">%1$d/%2$d</string>
     <string name="shortcuts_changed">快捷方式已变化，请重试。</string>
     <string name="shortcuts_rate_limited">系统暂时限制快捷方式更新，请稍后重试。</string>
+
+    <!-- Trending / bottom tabs -->
+    <string name="nav_tab_trending">排行榜</string>
+    <string name="trending_period_daily">今日</string>
+    <string name="trending_period_weekly">本周</string>
+    <string name="trending_period_monthly">本月</string>
+    <string name="settings_bottom_tabs">底部导航栏</string>
+    <string name="settings_bottom_tabs_summary">自定义底部标签的顺序与显示</string>
+    <string name="bottom_tabs_title">底部导航栏</string>
+    <string name="bottom_tabs_hint">调整顺序与显示，至少保留 %1$d 个；设置固定在最后</string>
+    <string name="bottom_tabs_section_tabs">标签页</string>
+    <string name="bottom_tabs_reset">恢复默认</string>
+    <string name="bottom_tabs_move_up">上移 %1$s</string>
+    <string name="bottom_tabs_move_down">下移 %1$s</string>
+
+    <!-- Link handling prompt -->
+    <string name="link_prompt_title">让 GitHub 链接进 GitMob</string>
+    <string name="link_prompt_message">在「打开支持的链接」里批准 github.com，浏览器里的链接就会直接进 GitMob。</string>
+    <string name="link_prompt_note">域名归属由系统独占，只能由你手动批准。</string>
+    <string name="link_prompt_open_settings">去开启</string>
+    <string name="link_prompt_later">以后再说</string>
+    <string name="link_prompt_never">不再提示</string>
+
+    <string name="trending_stale">刷新失败，显示的是上次的榜单</string>
+
+    <!-- 2FA -->
+
+    <string name="trending_language_all">全部语言</string>
+
+    <!-- Search in stars / gist -->
+    <string name="stars_search">搜索星标</string>
+    <string name="stars_search_hint">搜索仓库名、描述、语言</string>
+    <string name="stars_clear_search">清除搜索</string>
+    <string name="gist_search">搜索 Gist</string>
+    <string name="gist_search_hint">搜索描述或文件名</string>
+    <string name="gist_clear_search">清除搜索</string>
 </resources>

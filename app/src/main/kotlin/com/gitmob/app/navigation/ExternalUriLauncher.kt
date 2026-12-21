@@ -3,6 +3,8 @@ package com.gitmob.app.navigation
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.core.net.toUri
 import com.gitmob.app.core.auth.AccountContext
@@ -54,11 +56,49 @@ class ExternalUriLauncher @Inject constructor(
     private fun launch(uri: String, browser: Boolean) {
         val target = uri.toUri()
         require(target.scheme?.lowercase() in setOf("https", "http", "mailto") && target.userInfo.isNullOrEmpty())
-        val intent = Intent(Intent.ACTION_VIEW, target).apply {
+        val intent = if (browser) context.browserIntent(target)
+        else Intent(Intent.ACTION_VIEW, target).apply {
             addCategory(Intent.CATEGORY_BROWSABLE)
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            if (browser) selector = Intent.makeMainSelectorActivity(Intent.ACTION_MAIN, Intent.CATEGORY_APP_BROWSER).selector
         }
         context.startActivity(intent)
     }
 }
+
+/**
+ * 交给系统默认浏览器（含 Via 这类第三方浏览器）；本应用接管了该域名（App Link 被批准）时，
+ * 用一个中性 https 地址问系统「默认浏览器是谁」，最后才退回候选列表与 CATEGORY_APP_BROWSER 选择器。
+ */
+internal fun Context.browserIntent(target: Uri): Intent {
+    val intent = Intent(Intent.ACTION_VIEW, target).apply {
+        addCategory(Intent.CATEGORY_BROWSABLE)
+        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    }
+    val pm = packageManager
+    val resolved = pm.resolveActivity(intent, PackageManager.MATCH_DEFAULT_ONLY)?.activityInfo?.packageName
+    if (resolved != null && resolved != packageName && resolved != RESOLVER_PACKAGE) {
+        // 系统默认浏览器：直接指定包名，不再弹「打开方式」选择器
+        intent.setPackage(resolved)
+        return intent
+    }
+    // 本应用已接管该域名（github.com 被批准为 App Link），或没有默认处理者：
+    // 换一个本应用不处理的地址，问系统的「默认浏览器」是谁。
+    val defaultBrowser = pm.resolveActivity(
+        Intent(Intent.ACTION_VIEW, Uri.parse("https://example.com/")).addCategory(Intent.CATEGORY_BROWSABLE),
+        PackageManager.MATCH_DEFAULT_ONLY,
+    )?.activityInfo?.packageName
+    if (defaultBrowser != null && defaultBrowser != packageName && defaultBrowser != RESOLVER_PACKAGE) {
+        intent.setPackage(defaultBrowser)
+        return intent
+    }
+    val browser = pm.queryIntentActivities(intent, PackageManager.MATCH_DEFAULT_ONLY)
+        .map { it.activityInfo.packageName }
+        .distinct()
+        .firstOrNull { it != packageName }
+    if (browser != null) intent.setPackage(browser)
+    else intent.selector = Intent.makeMainSelectorActivity(Intent.ACTION_MAIN, Intent.CATEGORY_APP_BROWSER).selector
+    return intent
+}
+
+/** 系统选择器（ResolverActivity）的包名，不能拿来 setPackage。 */
+private const val RESOLVER_PACKAGE = "android"

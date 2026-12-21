@@ -4,6 +4,9 @@ import androidx.lifecycle.viewModelScope
 import com.gitmob.app.core.auth.AccountSession
 import com.gitmob.app.core.error.ApiResult
 import com.gitmob.app.core.error.ErrorEventBus
+import com.gitmob.app.core.preferences.BottomTabPreference
+import com.gitmob.app.core.preferences.BottomTabPreferenceStore
+import com.gitmob.app.core.preferences.LinkHandlingPreferenceStore
 import com.gitmob.app.core.preferences.ThemePreferenceStore
 import com.gitmob.app.data.repository.AuthRepository
 import com.gitmob.app.testutil.MainDispatcherRule
@@ -30,16 +33,24 @@ class StartupViewModelTest {
         val auth = mockk<AuthRepository>()
         val themes = mockk<ThemePreferenceStore>()
         val theme = MutableStateFlow(ThemePreference())
+        val bottomTabsStore = mockk<BottomTabPreferenceStore>()
+        val linkHandlingStore = mockk<LinkHandlingPreferenceStore>()
+        val bottomTabs = MutableStateFlow(BottomTabPreference())
         val initialized = CompletableDeferred<ApiResult<Unit>>()
         every { auth.accountState } returns session.state
         every { themes.preference } returns theme
+        every { bottomTabsStore.preference } returns bottomTabs
+        every { linkHandlingStore.promptDismissed } returns MutableStateFlow(true)
         coEvery { auth.initialize(session.epoch) } coAnswers { initialized.await() }
-        val vm = StartupViewModel(auth, themes, ErrorEventBus(), session)
+        val vm = StartupViewModel(auth, themes, bottomTabsStore, linkHandlingStore, ErrorEventBus(), session)
         assertFalse(vm.isReady.value)
         initialized.complete(ApiResult.Success(Unit))
         runCurrent()
         assertFalse(vm.isReady.value)
         theme.value = ThemePreference(isLoaded = true)
+        runCurrent()
+        assertFalse(vm.isReady.value)
+        bottomTabs.value = BottomTabPreference(isLoaded = true)
         runCurrent()
         assertTrue(vm.isReady.value)
         vm.viewModelScope.cancel()

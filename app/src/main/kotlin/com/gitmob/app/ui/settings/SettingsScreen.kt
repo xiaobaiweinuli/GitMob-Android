@@ -24,7 +24,9 @@ import androidx.compose.material.icons.automirrored.filled.AddToHomeScreen
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Language
+import androidx.compose.material.icons.filled.OpenInBrowser
 import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.ViewCarousel
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -42,6 +44,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -61,6 +64,7 @@ import com.gitmob.app.ui.login.AccountAuthActions
 import com.gitmob.app.ui.login.AccountAuthSheet
 import com.gitmob.app.ui.login.AccountIdentity
 import com.gitmob.app.ui.login.AccountOption
+import com.gitmob.app.navigation.openSupportedLinkSettings
 import com.gitmob.app.ui.login.LoginViewModel
 import com.gitmob.app.ui.theme.ThemeMode
 import com.gitmob.app.ui.theme.ThemePreference
@@ -74,6 +78,7 @@ fun SettingsScreen(
     onAboutClick: () -> Unit = {},
     onAdvancedClick: () -> Unit = {},
     onShortcutsClick: () -> Unit = {},
+    onBottomTabsClick: () -> Unit = {},
     onEditProfileClick: () -> Unit = {},
     onLogout: () -> Unit = {},
     viewModel: SettingsViewModel = hiltViewModel(),
@@ -101,6 +106,7 @@ fun SettingsScreen(
     )
     val appearanceSummary = "$modeText · $colorSourceText"
     val haptic = LocalHapticFeedback.current
+    val context = LocalContext.current
     val currentLanguage = AppLanguage.current()
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     var pendingLanguage by remember { mutableStateOf<AppLanguage?>(null) }
@@ -218,6 +224,20 @@ fun SettingsScreen(
 
             item {
                 SettingsSection(title = stringResource(R.string.settings_section_app)) {
+                    SettingsNavigationRow(
+                        icon = Icons.Default.OpenInBrowser,
+                        title = stringResource(R.string.settings_open_links_title),
+                        summary = stringResource(R.string.settings_open_links_summary),
+                        onClick = { context.openSupportedLinkSettings() },
+                    )
+                    HorizontalDivider(modifier = Modifier.padding(start = 72.dp))
+                    SettingsNavigationRow(
+                        icon = Icons.Default.ViewCarousel,
+                        title = stringResource(R.string.settings_bottom_tabs),
+                        summary = stringResource(R.string.settings_bottom_tabs_summary),
+                        onClick = onBottomTabsClick,
+                    )
+                    HorizontalDivider(modifier = Modifier.padding(start = 72.dp))
                     SettingsNavigationRow(icon = Icons.AutoMirrored.Filled.AddToHomeScreen, title = stringResource(R.string.shortcuts_title),
                         summary = stringResource(R.string.shortcuts_settings_summary), onClick = onShortcutsClick)
                     SettingsNavigationRow(icon = Icons.Default.Tune, title = stringResource(R.string.advanced_settings), summary = null, onClick = onAdvancedClick)

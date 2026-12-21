@@ -81,6 +81,8 @@
     <string name="settings_section_app">應用程式</string>
     <string name="settings_about">關於</string>
     <string name="settings_about_summary">版本、專案與社群資訊</string>
+    <string name="settings_open_links_title">開啟方式</string>
+    <string name="settings_open_links_summary">需在系統設定裡批准網域</string>
     <string name="settings_section_account">帳號</string>
     <string name="settings_logout">登出</string>
     <string name="download_opened_externally">已交給系統開啟下載連結</string>
@@ -1110,4 +1112,40 @@
     <string name="shortcuts_menu_count">%1$d/%2$d</string>
     <string name="shortcuts_changed">捷徑已變更，請重試。</string>
     <string name="shortcuts_rate_limited">系統暫時限制捷徑更新，請稍後重試。</string>
+
+    <!-- Trending / bottom tabs -->
+    <string name="nav_tab_trending">排行榜</string>
+    <string name="trending_period_daily">今日</string>
+    <string name="trending_period_weekly">本週</string>
+    <string name="trending_period_monthly">本月</string>
+    <string name="settings_bottom_tabs">底部導覽列</string>
+    <string name="settings_bottom_tabs_summary">自訂底部分頁的順序與顯示</string>
+    <string name="bottom_tabs_title">底部導覽列</string>
+    <string name="bottom_tabs_hint">調整順序與顯示，至少保留 %1$d 個；設定固定在最後</string>
+    <string name="bottom_tabs_section_tabs">分頁</string>
+    <string name="bottom_tabs_reset">還原預設</string>
+    <string name="bottom_tabs_move_up">上移 %1$s</string>
+    <string name="bottom_tabs_move_down">下移 %1$s</string>
+
+    <!-- Link handling prompt -->
+    <string name="link_prompt_title">讓 GitHub 連結進 GitMob</string>
+    <string name="link_prompt_message">在「開啟支援的連結」裡批准 github.com，瀏覽器裡的連結就會直接進 GitMob。</string>
+    <string name="link_prompt_note">網域歸屬由系統獨占，只能由你手動批准。</string>
+    <string name="link_prompt_open_settings">去開啟</string>
+    <string name="link_prompt_later">以後再說</string>
+    <string name="link_prompt_never">不再提示</string>
+
+    <string name="trending_stale">重新整理失敗，顯示的是上次的排行榜</string>
+
+    <!-- 2FA -->
+
+    <string name="trending_language_all">全部語言</string>
+
+    <!-- Search in stars / gist -->
+    <string name="stars_search">搜尋星標</string>
+    <string name="stars_search_hint">搜尋倉庫名、描述、語言</string>
+    <string name="stars_clear_search">清除搜尋</string>
+    <string name="gist_search">搜尋 Gist</string>
+    <string name="gist_search_hint">搜尋描述或檔名</string>
+    <string name="gist_clear_search">清除搜尋</string>
 </resources>

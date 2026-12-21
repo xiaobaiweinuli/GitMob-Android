@@ -83,6 +83,8 @@
     <string name="settings_section_app">App</string>
     <string name="settings_about">About</string>
     <string name="settings_about_summary">Version, project, and community info</string>
+    <string name="settings_open_links_title">Opening links</string>
+    <string name="settings_open_links_summary">Approve the domain in system settings</string>
     <string name="settings_section_account">Account</string>
     <string name="settings_logout">Sign out</string>
     <string name="download_opened_externally">Sent the download link to the system</string>
@@ -1136,4 +1138,40 @@
     <string name="shortcuts_menu_count">%1$d/%2$d</string>
     <string name="shortcuts_changed">Shortcuts have changed. Please try again.</string>
     <string name="shortcuts_rate_limited">Shortcut updates are temporarily limited by the system. Try again later.</string>
+
+    <!-- Trending / bottom tabs -->
+    <string name="nav_tab_trending">Trending</string>
+    <string name="trending_period_daily">Today</string>
+    <string name="trending_period_weekly">This week</string>
+    <string name="trending_period_monthly">This month</string>
+    <string name="settings_bottom_tabs">Bottom navigation</string>
+    <string name="settings_bottom_tabs_summary">Reorder or hide the bottom tabs</string>
+    <string name="bottom_tabs_title">Bottom navigation</string>
+    <string name="bottom_tabs_hint">Reorder or hide tabs (at least %1$d stay visible); Settings is pinned last</string>
+    <string name="bottom_tabs_section_tabs">Tabs</string>
+    <string name="bottom_tabs_reset">Reset to default</string>
+    <string name="bottom_tabs_move_up">Move %1$s up</string>
+    <string name="bottom_tabs_move_down">Move %1$s down</string>
+
+    <!-- Link handling prompt -->
+    <string name="link_prompt_title">Send GitHub links to GitMob</string>
+    <string name="link_prompt_message">Approve github.com under "Open supported links" and browser links will open in GitMob.</string>
+    <string name="link_prompt_note">Domain ownership is controlled by the system; only you can approve it.</string>
+    <string name="link_prompt_open_settings">Open settings</string>
+    <string name="link_prompt_later">Not now</string>
+    <string name="link_prompt_never">Never ask again</string>
+
+    <string name="trending_stale">Refresh failed, showing the previous list</string>
+
+    <!-- 2FA -->
+
+    <string name="trending_language_all">All languages</string>
+
+    <!-- Search in stars / gist -->
+    <string name="stars_search">Search stars</string>
+    <string name="stars_search_hint">Search name, description, language</string>
+    <string name="stars_clear_search">Clear search</string>
+    <string name="gist_search">Search gists</string>
+    <string name="gist_search_hint">Search description or file name</string>
+    <string name="gist_clear_search">Clear search</string>
 </resources>

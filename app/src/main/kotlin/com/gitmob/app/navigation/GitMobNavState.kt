@@ -33,6 +33,7 @@ private val topLevelRoutes: Set<Route> = setOf(
     ReposRoute,
     StarsRoute,
     GistRoute,
+    TrendingRoute,
     SettingsRoute,
 )
 

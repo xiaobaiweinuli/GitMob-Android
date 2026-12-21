@@ -2,16 +2,11 @@
 <resources>
     <string name="acceleration_network">網路</string>
     <string name="acceleration_title">網路加速</string>
-    <string name="acceleration_entry">%1$s · 自訂 raw 加速服務</string>
     <string name="acceleration_disabled">未啟用</string>
-    <string name="acceleration_enable">啟用網路加速</string>
-    <string name="acceleration_enabled_summary">新載入的 raw 資源使用所選服務</string>
-    <string name="acceleration_disabled_summary">關閉時使用原始連結</string>
     <string name="acceleration_empty">還沒有新增服務</string>
     <string name="acceleration_empty_summary">新增你信任的加速服務，\n測試後自動選擇可用服務。</string>
     <string name="acceleration_test">測試回應</string>
     <string name="acceleration_stop">停止測試</string>
-    <string name="acceleration_testing">測試中</string>
     <string name="acceleration_add">新增服務</string>
     <string name="acceleration_edit">編輯服務</string>
     <string name="acceleration_name">服務名稱</string>
@@ -25,8 +20,23 @@
     <string name="acceleration_delete_message">確定刪除「%1$s」？</string>
     <string name="acceleration_delete_active">此服務正在使用。刪除後將關閉加速，使用原始連結。</string>
     <string name="acceleration_delete">刪除</string>
-    <string name="acceleration_choose">請在下方選擇一個服務</string>
     <string name="acceleration_millis">%1$d ms</string>
     <string name="acceleration_timeout">連線逾時</string>
     <string name="acceleration_failed">連線失敗</string>
+    <string name="acceleration_invalid_proxy">請輸入有效的主機與 1–65535 連接埠</string>
+
+
+    <string name="acceleration_mode_hint">選擇一種方式存取 GitHub，同一時間只生效一種。</string>
+    <string name="acceleration_mode_direct">直連 GitHub</string>
+    <string name="acceleration_mode_direct_summary">不使用任何加速或代理，直接連線官方服務</string>
+    <string name="acceleration_mode_mirror">鏡像加速</string>
+    <string name="acceleration_mode_mirror_summary">只加速 raw 資源（圖片、腳本、檔案），介面請求仍直連</string>
+    <string name="acceleration_mode_proxy">自訂代理</string>
+    <string name="acceleration_mode_proxy_summary">透過 HTTP / SOCKS5 代理存取，對所有請求生效</string>
+
+    <string name="acceleration_proxy_url">代理位址</string>
+    <string name="acceleration_proxy_empty">還沒有新增代理</string>
+    <string name="acceleration_proxy_hint">支援 HTTP / HTTPS / SOCKS5，可在位址裡帶使用者名稱密碼。</string>
+    <string name="acceleration_proxy_formats">支援 http://、https://、socks5://、socks5h://；帶認證寫成 socks5h://user:pass@host:port。socks5h 由代理解析網域。</string>
+    <string name="acceleration_testing">測速中…</string>
 </resources>

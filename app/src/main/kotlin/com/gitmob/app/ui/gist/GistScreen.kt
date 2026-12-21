@@ -33,14 +33,21 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -48,8 +55,16 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -78,27 +93,78 @@ fun GistScreen(
     LaunchedEffect(login) { viewModel.init(login) }
     val state by viewModel.state.collectAsStateWithLifecycle()
     val saveableStateHolder = rememberSaveableStateHolder()
+    var searchExpanded by rememberSaveable { mutableStateOf(false) }
+    val searchFocus = remember { FocusRequester() }
+    val keyboard = LocalSoftwareKeyboardController.current
+    val focusManager = LocalFocusManager.current
 
     Scaffold(
         topBar = {
             TopAppBar(
                 title = {
-                    Text(
-                        login?.let { stringResource(R.string.gist_title_of_user, it) }
-                            ?: stringResource(if (onBack != null) R.string.gist_title_mine else R.string.nav_tab_gist),
-                    )
+                    if (searchExpanded) {
+                        LaunchedEffect(Unit) {
+                            searchFocus.requestFocus()
+                            keyboard?.show()
+                        }
+                        val hint = stringResource(R.string.gist_search_hint)
+                        TextField(
+                            shape = TextFieldDefaults.roundedShape,
+                            colors = TextFieldDefaults.tonalColors(),
+                            value = state.query,
+                            onValueChange = viewModel::updateQuery,
+                            placeholder = { Text(hint, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                            textStyle = MaterialTheme.typography.bodyLarge,
+                            singleLine = true,
+                            trailingIcon = if (state.query.isNotEmpty()) {
+                                {
+                                    ActionIconButton(onClick = viewModel::clearQuery) {
+                                        Icon(Icons.Default.Close, contentDescription = stringResource(R.string.gist_clear_search))
+                                    }
+                                }
+                            } else null,
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                            keyboardActions = KeyboardActions(onSearch = {
+                                keyboard?.hide()
+                                focusManager.clearFocus()
+                            }),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .focusRequester(searchFocus)
+                                .semantics { contentDescription = hint },
+                        )
+                    } else {
+                        Text(
+                            login?.let { stringResource(R.string.gist_title_of_user, it) }
+                                ?: stringResource(if (onBack != null) R.string.gist_title_mine else R.string.nav_tab_gist),
+                        )
+                    }
                 },
                 navigationIcon = {
-                    if (onBack != null) {
+                    if (searchExpanded) {
+                        ActionIconButton(onClick = {
+                            searchExpanded = false
+                            viewModel.clearQuery()
+                            keyboard?.hide()
+                            focusManager.clearFocus()
+                        }) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.common_back))
+                        }
+                    } else if (onBack != null) {
                         ActionIconButton(onClick = onBack) {
                             Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.common_back))
                         }
                     }
                 },
                 actions = {
-                    if (login == null && onCreateGist != null) {
-                        ActionIconButton(onClick = onCreateGist) {
-                            Icon(Icons.Default.Add, contentDescription = stringResource(R.string.gist_create_title))
+                    if (!searchExpanded) {
+                        ActionIconButton(onClick = { searchExpanded = true }) {
+                            Icon(Icons.Default.Search, contentDescription = stringResource(R.string.gist_search))
+                        }
+                        if (login == null && onCreateGist != null) {
+                            ActionIconButton(onClick = onCreateGist) {
+                                Icon(Icons.Default.Add, contentDescription = stringResource(R.string.gist_create_title))
+                            }
                         }
                     }
                 },
@@ -223,8 +289,16 @@ private fun GistList(
         scrollVisibility = state.selectedVisibility
     }
 
-    LaunchedEffect(listState, state.selectedCategory, state.selectedSort, state.selectedVisibility, state.hasNextPage) {
-        if (!state.hasNextPage) return@LaunchedEffect
+    LaunchedEffect(
+        listState,
+        state.selectedCategory,
+        state.selectedSort,
+        state.selectedVisibility,
+        state.hasNextPage,
+        state.query,
+    ) {
+        // 搜索过滤期间不翻页：过滤后可见条目变少，翻页触发会失真
+        if (!state.hasNextPage || state.query.isNotBlank()) return@LaunchedEffect
         snapshotFlow {
             val layoutInfo = listState.layoutInfo
             val lastVisibleIndex = layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1
@@ -248,6 +322,7 @@ private fun GistList(
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
+            val visible = state.visibleItems
             when {
                 state.isLoading && state.items.isEmpty() -> item(key = "loading") {
                     FullHeightMessage {
@@ -266,7 +341,7 @@ private fun GistList(
                         }
                     }
                 }
-                state.items.isEmpty() -> item(key = "empty") {
+                state.items.isEmpty() || visible.isEmpty() -> item(key = "empty") {
                     FullHeightMessage {
                         Text(
                             text = stringResource(
@@ -293,7 +368,7 @@ private fun GistList(
                         }
                     }
                 }
-                else -> items(state.items, key = { it.id }) { gist ->
+                else -> items(visible, key = { it.id }) { gist ->
                     GistCard(
                         gist = gist,
                         modifier = Modifier.animateItem(),

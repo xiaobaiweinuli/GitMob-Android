@@ -3,6 +3,10 @@ package com.gitmob.app.core.di
 import com.apollographql.apollo.ApolloClient
 import com.apollographql.apollo.network.okHttpClient
 import com.gitmob.app.core.auth.AccessTokenProvider
+import com.gitmob.app.core.network.AccelerationProxy
+import com.gitmob.app.core.network.AccelerationProxySelector
+import com.gitmob.app.core.network.GlobalProxyHolder
+import com.gitmob.app.core.preferences.ProxyUrl
 import com.gitmob.app.core.network.RawAccelerationInterceptor
 import com.gitmob.app.core.network.graphql.AuthHttpInterceptor
 import dagger.Module
@@ -46,9 +50,17 @@ object NetworkModule {
 
     @Provides
     @Singleton
-    fun provideOkHttp(rawAcceleration: RawAccelerationInterceptor): OkHttpClient =
+    fun provideOkHttp(
+        rawAcceleration: RawAccelerationInterceptor,
+        proxySelector: AccelerationProxySelector,
+    ): OkHttpClient =
         OkHttpClient.Builder()
             .addInterceptor(rawAcceleration)
+            .proxySelector(proxySelector)
+            // 带用户名密码的代理靠 Proxy-Authorization；凭据由 selector 每次请求前写入
+            .proxyAuthenticator(AccelerationProxy.authenticator {
+                GlobalProxyHolder.current()?.let(ProxyUrl::credentials)
+            })
             .connectTimeout(30, TimeUnit.SECONDS)
             .readTimeout(30, TimeUnit.SECONDS)
             .build()

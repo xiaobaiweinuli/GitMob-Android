@@ -6,7 +6,6 @@ import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
-import android.content.Intent
 import android.os.SystemClock
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
@@ -66,6 +65,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import com.gitmob.app.R
 import com.gitmob.app.data.model.DeviceFlowState
 import com.gitmob.app.data.model.DeviceFlowStatus
+import com.gitmob.app.navigation.browserIntent
 import com.gitmob.app.ui.common.ActionButtonContent
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.drop
@@ -82,13 +82,9 @@ internal fun AccountAuthSheet(viewModel: LoginViewModel) {
     val context = LocalContext.current
     fun openInBrowser(url: String, @StringRes errorRes: Int) {
         if (!viewModel.accountEpoch.isCurrent) return
-        val intent = Intent(Intent.ACTION_VIEW, url.toUri()).apply {
-            addCategory(Intent.CATEGORY_BROWSABLE)
-            // 按浏览器入口解析，避免授权链接再次打开 GitMob。
-            selector = Intent.makeMainSelectorActivity(Intent.ACTION_MAIN, Intent.CATEGORY_APP_BROWSER).selector
-        }
         try {
-            context.startActivity(intent)
+            // 默认浏览器优先（含第三方）；解析回 GitMob 时由 browserIntent 显式选浏览器包
+            context.startActivity(context.browserIntent(url.toUri()))
         } catch (_: ActivityNotFoundException) {
             viewModel.browserUnavailable(errorRes)
         } catch (_: SecurityException) {
