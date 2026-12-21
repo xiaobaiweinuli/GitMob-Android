@@ -17,6 +17,7 @@ sealed interface Route : NavKey
 @Serializable data object ReposRoute : Route
 @Serializable data object StarsRoute : Route
 @Serializable data object GistRoute : Route
+@Serializable data object TrendingRoute : Route
 @Serializable data object SettingsRoute : Route
 
 @Serializable data class SearchRoute(val page: String = "search", val query: String = "", val searchVisit: String = "") : Route
@@ -199,6 +200,15 @@ enum class ConversationComposerTarget { ISSUE_COMMENT, PULL_REQUEST_COMMENT, PUL
 @Serializable data object AboutRoute : Route
 
 @Serializable data object ShortcutManagementRoute : Route
+
+/** 底部导航栏自定义页，从设置 Tab push 进当前 Settings 的栈。 */
+@Serializable data object BottomTabsRoute : Route
+
+/**
+ * 从主页 push 进入的排行榜（带返回按钮），与底部 Tab 的 [TrendingRoute] 区分：
+ * Tab 版是顶层路由、没有返回；这个版本属于当前 Tab 的返回栈。
+ */
+@Serializable data object TrendingPageRoute : Route
 
 /** "外观"页面，从设置 Tab push 进入当前 Settings 返回栈 */
 @Serializable data object AppearanceRoute : Route

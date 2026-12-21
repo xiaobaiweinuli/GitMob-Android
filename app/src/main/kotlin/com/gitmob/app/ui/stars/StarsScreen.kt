@@ -1,5 +1,6 @@
 package com.gitmob.app.ui.stars
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,12 +16,15 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Menu
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -29,15 +33,29 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -69,14 +87,70 @@ fun StarsScreen(
 ) {
     LaunchedEffect(Unit) { viewModel.loadIfNeeded() }
     val state by viewModel.state.collectAsStateWithLifecycle()
+    var searchExpanded by rememberSaveable { mutableStateOf(false) }
+    val searchFocus = remember { FocusRequester() }
+    val keyboard = LocalSoftwareKeyboardController.current
+    val focusManager = LocalFocusManager.current
 
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(stringResource(R.string.nav_tab_stars)) },
+                title = {
+                    if (searchExpanded) {
+                        LaunchedEffect(Unit) {
+                            searchFocus.requestFocus()
+                            keyboard?.show()
+                        }
+                        val hint = stringResource(R.string.stars_search_hint)
+                        TextField(
+                            shape = TextFieldDefaults.roundedShape,
+                            colors = TextFieldDefaults.tonalColors(),
+                            value = state.query,
+                            onValueChange = viewModel::updateQuery,
+                            placeholder = { Text(hint, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                            textStyle = MaterialTheme.typography.bodyLarge,
+                            singleLine = true,
+                            trailingIcon = if (state.query.isNotEmpty()) {
+                                {
+                                    ActionIconButton(onClick = viewModel::clearQuery) {
+                                        Icon(Icons.Default.Close, contentDescription = stringResource(R.string.stars_clear_search))
+                                    }
+                                }
+                            } else null,
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                            keyboardActions = KeyboardActions(onSearch = {
+                                keyboard?.hide()
+                                focusManager.clearFocus()
+                            }),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .focusRequester(searchFocus)
+                                .semantics { contentDescription = hint },
+                        )
+                    } else {
+                        Text(stringResource(R.string.nav_tab_stars))
+                    }
+                },
+                navigationIcon = {
+                    AnimatedVisibility(visible = searchExpanded) {
+                        ActionIconButton(onClick = {
+                            searchExpanded = false
+                            viewModel.clearQuery()
+                            keyboard?.hide()
+                            focusManager.clearFocus()
+                        }) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.common_back))
+                        }
+                    }
+                },
                 actions = {
-                    ActionIconButton(onClick = viewModel::openCreateListDialog) {
-                        Icon(Icons.Default.Add, contentDescription = stringResource(R.string.stars_create_list))
+                    if (!searchExpanded) {
+                        ActionIconButton(onClick = { searchExpanded = true }) {
+                            Icon(Icons.Default.Search, contentDescription = stringResource(R.string.stars_search))
+                        }
+                        ActionIconButton(onClick = viewModel::openCreateListDialog) {
+                            Icon(Icons.Default.Add, contentDescription = stringResource(R.string.stars_create_list))
+                        }
                     }
                 },
                 windowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
@@ -99,10 +173,13 @@ fun StarsScreen(
                     .fillMaxWidth()
                     .weight(1f),
             ) {
+                val visible = state.visibleRepos
                 val feedback = when {
                     state.isLoading && state.repos.isEmpty() -> ListFeedbackState.LOADING
                     state.loadFailed -> ListFeedbackState.ERROR
                     state.repos.isEmpty() -> ListFeedbackState.EMPTY
+                    // 有关键字但一条都没匹配上，走空态而不是留一片空白
+                    visible.isEmpty() -> ListFeedbackState.EMPTY
                     else -> ListFeedbackState.CONTENT
                 }
                 PullToRefreshBox(
@@ -115,7 +192,7 @@ fun StarsScreen(
                         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
-                        items(if (feedback == ListFeedbackState.CONTENT) state.repos else emptyList(), key = { it.id }) { repo ->
+                        items(if (feedback == ListFeedbackState.CONTENT) visible else emptyList(), key = { it.id }) { repo ->
                             // 当前登录用户自己的星标 Tab：显示 viewer 专属操作按钮（添加到列表 + 取消星标）
                             StarredRepoCard(
                                 repo = repo,
@@ -129,7 +206,8 @@ fun StarsScreen(
                                 isUnstarring = repo.id in state.unstarringRepoIds,
                             )
                         }
-                        if (feedback == ListFeedbackState.CONTENT && state.hasNextPage) {
+                        // 搜索期间不翻页：过滤后列表长度变了，翻页触发会失真
+                        if (feedback == ListFeedbackState.CONTENT && state.hasNextPage && state.query.isBlank()) {
                             item {
                                 LaunchedEffect(state.repos.size) { viewModel.loadMore() }
                                 Box(

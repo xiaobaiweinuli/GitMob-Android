@@ -3,6 +3,24 @@
 
     <uses-permission android:name="android.permission.INTERNET" />
 
+    <!-- Android 11+ 包可见性：解析默认浏览器需要能看到能处理 https 的浏览器 -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <category android:name="android.intent.category.BROWSABLE" />
+            <data android:scheme="https" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <category android:name="android.intent.category.BROWSABLE" />
+            <data android:scheme="http" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.APP_BROWSER" />
+        </intent>
+    </queries>
+
     <application
         android:name=".GitMobApp"
         android:allowBackup="true"
@@ -26,13 +44,13 @@
             </intent-filter>
         </activity>
 
-        <!-- 外部 GitHub / Gist 链接入口：不加 autoVerify，实际打开方式由系统链接设置决定，
-             详见技能 references/deep-linking.md -->
+        <!-- 外部 GitHub / Gist 链接入口：autoVerify 让系统把它当 App Link 候选，
+             用户可在「打开支持的链接」里一键批准；实际归属仍由系统链接设置决定 -->
         <activity
             android:name=".navigation.DeepLinkActivity"
             android:exported="true"
             android:theme="@android:style/Theme.NoDisplay">
-            <intent-filter>
+            <intent-filter android:autoVerify="true">
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />

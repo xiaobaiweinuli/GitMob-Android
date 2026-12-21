@@ -59,6 +59,7 @@ import com.gitmob.app.core.error.ApiError
 import com.gitmob.app.core.error.ErrorEventBus
 import com.gitmob.app.core.event.RepoUpdateEvent
 import com.gitmob.app.core.event.RepoUpdateEventBus
+import com.gitmob.app.core.preferences.BottomTabPreference
 import com.gitmob.app.data.model.RepositoryCreateOwner
 import com.gitmob.app.data.model.AccountState
 import com.gitmob.app.data.model.RepositoryCreateOwnerType
@@ -91,6 +92,7 @@ import com.gitmob.app.ui.library.FavoritesScreen
 import com.gitmob.app.ui.library.FavoriteGroupScreen
 import com.gitmob.app.ui.library.HistoryScreen
 import com.gitmob.app.ui.settings.AdvancedSettingsScreen
+import com.gitmob.app.ui.settings.BottomTabsScreen
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import com.gitmob.app.ui.library.AccountLibraryViewModel
 import com.gitmob.app.ui.home.HomeScreen
@@ -114,6 +116,7 @@ import com.gitmob.app.ui.settings.AboutScreen
 import com.gitmob.app.ui.settings.AppearanceScreen
 import com.gitmob.app.ui.settings.SettingsScreen
 import com.gitmob.app.ui.stars.StarsScreen
+import com.gitmob.app.ui.trending.TrendingScreen
 import com.gitmob.app.ui.theme.ThemePreference
 import com.gitmob.app.ui.userlist.OrgMembersScreen
 import com.gitmob.app.ui.userlist.RepoWatchersScreen
@@ -199,6 +202,9 @@ fun GitMobNavGraph(
     repoUpdateEventBus: RepoUpdateEventBus,
     themePreference: ThemePreference,
     enablePredictiveBack: Boolean,
+    bottomTabs: BottomTabPreference = BottomTabPreference(isLoaded = true),
+    linkPromptDismissed: Boolean = true,
+    onDismissLinkPrompt: () -> Unit = {},
     pendingDeepLink: PendingDeepLink? = null,
     onDeepLinkConsumed: (String) -> Unit = {},
     onDeepLinkRequested: (DeepLinkRequest) -> Unit = {},
@@ -223,6 +229,9 @@ fun GitMobNavGraph(
             LoggedInApp(
                 onLogout = {},
                 themePreference = themePreference,
+                bottomTabs = bottomTabs,
+                linkPromptDismissed = linkPromptDismissed,
+                onDismissLinkPrompt = onDismissLinkPrompt,
                 enablePredictiveBack = enablePredictiveBack,
                 pendingDeepLink = pendingDeepLink.takeUnless { it?.request == DeepLinkRequest.Direct(DeepLinkDestination.BrowserUnavailable) },
                 onDeepLinkConsumed = onDeepLinkConsumed,
@@ -244,6 +253,14 @@ fun GitMobNavGraph(
                 .padding(top = 8.dp)
                 .windowInsetsPadding(WindowInsets.statusBars),
         )
+        // 登录后提示一次：GitHub 链接还没归给 GitMob。系统里的开关应用无法代拨。
+        if (accountState.activeAccount != null) {
+            LinkHandlingPrompt(
+                enabled = true,
+                dismissedForever = linkPromptDismissed,
+                onDismissForever = onDismissLinkPrompt,
+            )
+        }
         LaunchedEffect(pendingDeepLink, epoch) {
             if (pendingDeepLink?.request == DeepLinkRequest.Direct(DeepLinkDestination.BrowserUnavailable) && epoch.isCurrent) {
                 // 等待提示宿主完成首帧订阅，避免无重放的事件在冷启动时丢失。
@@ -267,6 +284,9 @@ fun GitMobNavGraph(
 private fun LoggedInApp(
     onLogout: () -> Unit,
     themePreference: ThemePreference,
+    bottomTabs: BottomTabPreference,
+    linkPromptDismissed: Boolean,
+    onDismissLinkPrompt: () -> Unit,
     enablePredictiveBack: Boolean,
     pendingDeepLink: PendingDeepLink?,
     onDeepLinkConsumed: (String) -> Unit,
@@ -391,6 +411,8 @@ private fun LoggedInApp(
                     onWorkPullRequestsClick = { clicks.navigate(WorkPullRequestsRoute) },
                     onWorkDiscussionsClick = { clicks.navigate(WorkDiscussionsRoute) },
                     onInboxClick = { clicks.navigate(InboxRoute) },
+                    // push 而不是切 Tab：从主页进来要能返回
+                    onTrendingClick = { clicks.navigate(TrendingPageRoute) },
                     onFavoritesClick = { clicks.navigate(FavoritesRoute()) },
                     onHistoryClick = { clicks.navigate(HistoryRoute()) },
                     onSearchClick = { clicks.navigate(SearchRoute()) },
@@ -434,6 +456,22 @@ private fun LoggedInApp(
                 )
             }
         }
+        entry<TrendingRoute> { route ->
+            val clicks = rememberEntryNavigation(navigator, route)
+            GitMobTabRoot(route, onTabClick = clicks::selectTab) {
+                TrendingScreen(
+                    onRepoClick = { owner, name -> clicks.navigate(RepoDetailRoute(owner, name)) },
+                )
+            }
+        }
+        // 从主页 push 进来的排行榜：属于当前 Tab 的返回栈，带返回按钮
+        entry<TrendingPageRoute> { route ->
+            val clicks = rememberEntryNavigation(navigator, route)
+            TrendingScreen(
+                onRepoClick = { owner, name -> clicks.navigate(RepoDetailRoute(owner, name)) },
+                onBack = { clicks.goBack() },
+            )
+        }
         entry<SettingsRoute> { route ->
             val clicks = rememberEntryNavigation(navigator, route)
             GitMobTabRoot(route, onTabClick = clicks::selectTab) {
@@ -442,6 +480,7 @@ private fun LoggedInApp(
                     onAppearanceClick = { clicks.navigate(AppearanceRoute) },
                     onAdvancedClick = { clicks.navigate(AdvancedSettingsRoute()) },
                     onShortcutsClick = { clicks.navigate(ShortcutManagementRoute) },
+                    onBottomTabsClick = { clicks.navigate(BottomTabsRoute) },
                     onAboutClick = { clicks.navigate(AboutRoute) },
                     onEditProfileClick = { clicks.navigate(ProfileEditorRoute) },
                     onLogout = onLogout,
@@ -459,6 +498,10 @@ private fun LoggedInApp(
                 onBack = { clicks.goBack() },
                 onOpen = { url -> clicks.run { onDeepLinkRequested(DeepLinkRouter.parse(url.toUri())) } },
             )
+        }
+        entry<BottomTabsRoute> { route ->
+            val clicks = rememberEntryNavigation(navigator, route)
+            BottomTabsScreen(onBack = { clicks.goBack() })
         }
         entry<AdvancedSettingsRoute> { route ->
             val clicks = rememberEntryNavigation(navigator, route)
@@ -1286,7 +1329,8 @@ private fun LoggedInApp(
     }
 
     CompositionLocalProvider(LocalMarkdownLinkHandler provides openDocumentExternal) {
-        GitMobNavDisplay(
+        CompositionLocalProvider(LocalBottomTabs provides bottomTabs.visible) {
+            GitMobNavDisplay(
             entries = navState.toDecoratedEntries(entryProvider),
             enablePredictiveBack = enablePredictiveBack,
             onBack = {
@@ -1303,5 +1347,6 @@ private fun LoggedInApp(
             popTransitionSpec = { crossFadeTransition() },
             modifier = Modifier.fillMaxSize(),
         )
+        }
     }
 }

@@ -119,10 +119,11 @@ class IssueFormContentTest {
         composeRule.runOnIdle {
             val documents = webViews(root).map { shadowOf(it).lastLoadDataWithBaseURL.data }
             assertEquals(4, documents.size)
-            assertTrue(documents.any { it.contains("<a href=\"https://example.com/input\">Input</a>") })
-            assertTrue(documents.any { it.contains("<ul>") && it.contains("<strong>System</strong>") })
-            assertTrue(documents.any { it.contains("<em>one</em>") })
-            assertTrue(documents.any { it.contains("<strong>carefully</strong>") })
+            // 翻译管道会给文本包一层 <span data-gm-unit>，断言只看链接与标记本身，不绑死结构
+            assertTrue(documents.any { it.contains("href=\"https://example.com/input\"") && it.contains("Input") })
+            assertTrue(documents.any { it.contains("<ul>") && it.contains("<strong>") && it.contains("System") })
+            assertTrue(documents.any { it.contains("<em>") && it.contains("one") })
+            assertTrue(documents.any { it.contains("<strong>") && it.contains("carefully") })
         }
     }
 

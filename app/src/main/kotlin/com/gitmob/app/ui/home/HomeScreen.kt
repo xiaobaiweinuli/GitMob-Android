@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.TrendingUp
 import androidx.compose.material.icons.automirrored.filled.CallSplit
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Adjust
@@ -83,6 +84,7 @@ fun HomeScreen(
     onWorkPullRequestsClick: () -> Unit = {},
     onWorkDiscussionsClick: () -> Unit = {},
     onInboxClick: () -> Unit = {},
+    onTrendingClick: () -> Unit = {},
     onFavoritesClick: () -> Unit = {},
     onHistoryClick: () -> Unit = {},
     onSearchClick: () -> Unit = {},
@@ -162,6 +164,7 @@ fun HomeScreen(
                             onWorkPullRequestsClick = onWorkPullRequestsClick,
                             onWorkDiscussionsClick = onWorkDiscussionsClick,
                             onInboxClick = onInboxClick,
+                            onTrendingClick = onTrendingClick,
                             onFavoritesClick = onFavoritesClick,
                             onHistoryClick = onHistoryClick,
                             showFavorites = library.value?.favoritesEnabled == true,
@@ -240,6 +243,7 @@ private fun ProfileContent(
     onWorkPullRequestsClick: () -> Unit,
     onWorkDiscussionsClick: () -> Unit,
     onInboxClick: () -> Unit,
+    onTrendingClick: () -> Unit,
     onFavoritesClick: () -> Unit,
     onHistoryClick: () -> Unit,
     showFavorites: Boolean,
@@ -304,6 +308,7 @@ private fun ProfileContent(
         WorkEntryRow(Icons.Default.Adjust, stringResource(R.string.common_issues), profile.involvedIssueCount, onWorkIssuesClick)
         WorkEntryRow(Icons.AutoMirrored.Filled.CallSplit, stringResource(R.string.common_pull_requests), profile.involvedPrCount, onWorkPullRequestsClick)
         WorkEntryRow(Icons.Default.ChatBubble, stringResource(R.string.common_discussions), profile.involvedDiscussionCount, onWorkDiscussionsClick)
+        WorkEntryRow(Icons.AutoMirrored.Filled.TrendingUp, stringResource(R.string.nav_tab_trending), null, onTrendingClick)
         WorkEntryRow(Icons.Default.Inbox, stringResource(R.string.inbox_title), count = null, onInboxClick)
         if (showHistory) WorkEntryRow(Icons.Default.History, stringResource(R.string.history_title), null, onHistoryClick)
         }

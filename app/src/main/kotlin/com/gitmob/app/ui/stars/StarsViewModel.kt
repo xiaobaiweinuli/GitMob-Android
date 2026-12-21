@@ -43,7 +43,22 @@ data class StarsUiState(
     val addToListSelection: Set<String> = emptySet(),
     val isLoadingAddToListSelection: Boolean = false,
     val isSavingAddToList: Boolean = false,
-)
+    /** 本地搜索关键字；空串表示不过滤。 */
+    val query: String = "",
+) {
+    /** 按关键字过滤后的列表，匹配仓库名、owner、描述与语言。 */
+    val visibleRepos: List<StarredRepo>
+        get() {
+            val keyword = query.trim()
+            if (keyword.isEmpty()) return repos
+            return repos.filter { repo ->
+                repo.name.contains(keyword, ignoreCase = true) ||
+                    repo.ownerLogin.contains(keyword, ignoreCase = true) ||
+                    repo.description?.contains(keyword, ignoreCase = true) == true ||
+                    repo.languageName?.contains(keyword, ignoreCase = true) == true
+            }
+        }
+}
 
 @HiltViewModel
 class StarsViewModel @Inject constructor(
@@ -173,6 +188,13 @@ class StarsViewModel @Inject constructor(
     }
 
     fun retry() = loadRepos()
+
+    fun updateQuery(value: String) {
+        if (_state.value.query == value) return
+        _state.update { it.copy(query = value) }
+    }
+
+    fun clearQuery() = updateQuery("")
 
     fun toggleListsSectionExpanded() {
         _state.update { it.copy(listsSectionExpanded = !it.listsSectionExpanded) }

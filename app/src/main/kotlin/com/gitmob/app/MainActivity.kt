@@ -97,6 +97,8 @@ class MainActivity : AppCompatActivity() {
             val accountState by startupViewModel.accountState.collectAsStateWithLifecycle()
             val isReady by startupViewModel.isReady.collectAsStateWithLifecycle()
             val themePreference by startupViewModel.themePreference.collectAsStateWithLifecycle()
+            val bottomTabs by startupViewModel.bottomTabs.collectAsStateWithLifecycle()
+            val linkPromptDismissed by startupViewModel.linkPromptDismissed.collectAsStateWithLifecycle()
 
             if (!isReady) return@setContent
 
@@ -143,6 +145,9 @@ class MainActivity : AppCompatActivity() {
                                 errorEventBus = errorEventBus,
                                 repoUpdateEventBus = repoUpdateEventBus,
                                 themePreference = themePreference,
+                                bottomTabs = bottomTabs,
+                                linkPromptDismissed = linkPromptDismissed,
+                                onDismissLinkPrompt = startupViewModel::dismissLinkPrompt,
                                 enablePredictiveBack = themePreference.enablePredictiveBack,
                                 pendingDeepLink = pendingDeepLink,
                                 onDeepLinkConsumed = ::consumeDeepLink,

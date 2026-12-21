@@ -110,6 +110,22 @@ class GHApiClient @Inject constructor(
         }
     }
 
+    /**
+     * 抓取 GitHub 网页（Trending 这类只有 HTML 页面的入口），不带 API 凭证也不带 JSON Accept。
+     */
+    suspend fun getWebPage(url: String): String {
+        val request = Request.Builder()
+            .url(url)
+            .header("Accept", "text/html,application/xhtml+xml")
+            .header("User-Agent", USER_AGENT)
+            .get()
+            .build()
+        return okHttpClient.newCall(request).readCancellable { response ->
+            if (!response.isSuccessful) throw HttpStatusException(response.code, response.message)
+            response.body.string()
+        }
+    }
+
     suspend inline fun <reified T, reified B> post(
         path: String,
         body: B,

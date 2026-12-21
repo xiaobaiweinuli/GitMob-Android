@@ -104,6 +104,7 @@ import com.gitmob.app.ui.login.LoginViewModel
 import com.gitmob.app.ui.repocode.RepoFileDetailViewModel
 import com.gitmob.app.ui.repos.ReposViewModel
 import com.gitmob.app.ui.repodetail.RepoDetailViewModel
+import com.gitmob.app.ui.settings.NetworkAccelerationViewModel
 import com.gitmob.app.ui.settings.SettingsViewModel
 import com.gitmob.app.ui.stars.StarsViewModel
 import com.gitmob.app.ui.theme.ThemePreference
@@ -591,6 +592,21 @@ class AccountNavigationTest {
     }
 
     @Test
+    fun `home trending entry pushes a page with a back button and returns home`() {
+        launch()
+        // 主页「排行榜」行是 push，不是切 Tab
+        composeRule.onNode(hasText(text(R.string.nav_tab_trending)) and hasClickAction() and !tabRole)
+            .performScrollTo().performClick()
+        composeRule.waitForIdle()
+        // 进入后左上角有返回
+        composeRule.onNodeWithContentDescription(text(R.string.common_back)).assertIsDisplayed()
+        composeRule.onNodeWithContentDescription(text(R.string.common_back)).performClick()
+        composeRule.waitForIdle()
+        // 回到主页
+        composeRule.onNode(hasText(text(R.string.nav_tab_home)) and tabRole).assertIsSelected()
+    }
+
+    @Test
     fun `toolbar back from resolving file page ignores a late response`() {
         val response = CompletableDeferred<ApiResult<RepoLinkTarget>>()
         coEvery { fixture.repoGit.resolveLink(any(), any(), any(), any()) } coAnswers {
@@ -604,7 +620,7 @@ class AccountNavigationTest {
         composeRule.waitForIdle()
         composeRule.runOnIdle { response.complete(ApiResult.Success(RepoLinkTarget("feature/docs", "guide.md"))) }
         composeRule.waitForIdle()
-        composeRule.onNodeWithText(text(R.string.settings_about)).assertIsDisplayed()
+        composeRule.onNodeWithText(text(R.string.settings_about)).performScrollTo().assertIsDisplayed()
         composeRule.onAllNodes(progress).assertCountEquals(0)
         coVerify(exactly = 0) { fixture.repoGit.getPathContent(any(), any(), any(), any()) }
     }
@@ -1006,6 +1022,16 @@ internal class NavigationFixture(val session: AccountSession) {
     private val stars = mockk<StarRepository>()
     val auth = mockk<AuthRepository>()
     private val preferences = mockk<ThemePreferenceStore>()
+    private val trending = mockk<com.gitmob.app.data.repository.TrendingRepository>().apply {
+        coEvery { getTrending(any(), any(), any()) } returns ApiResult.Success(
+            com.gitmob.app.data.repository.TrendingPage(emptyList(), hasMore = false),
+        )
+    }
+    private val shareLinks = mockk<com.gitmob.app.core.share.ShareLinkLauncher>(relaxUnitFun = true)
+    private val networkAcceleration = mockk<com.gitmob.app.data.repository.NetworkAccelerationRepository>().apply {
+        every { settings } returns MutableStateFlow(null)
+        coEvery { initialize() } returns ApiResult.Success(com.gitmob.app.core.preferences.RawAccelerationSettings())
+    }
     val errors = ErrorEventBus()
     val repoEvents = RepoUpdateEventBus()
     private val gistEvents = GistUpdateEventBus()
@@ -1095,6 +1121,13 @@ internal class NavigationFixture(val session: AccountSession) {
         StarsViewModel::class.java to { StarsViewModel(stars, repoEvents, errors, session) },
         GistViewModel::class.java to { GistViewModel(gists, errors, it, gistEvents, session) },
         SettingsViewModel::class.java to { SettingsViewModel(preferences, auth, errors, session) },
+        com.gitmob.app.ui.trending.TrendingViewModel::class.java to {
+            com.gitmob.app.ui.trending.TrendingViewModel(trending, shareLinks, errors, session)
+        },
+        NetworkAccelerationViewModel::class.java to {
+            // 显式桩：relaxed mock 的 ApiResult 不是 Success/Failure，会让错误横幅拿到非法分支
+            NetworkAccelerationViewModel(networkAcceleration, errors, session)
+        },
         LoginViewModel::class.java to { LoginViewModel(auth, errors, session) },
         TranslationViewModel::class.java to {
             TranslationViewModel(translations, session)

@@ -2,6 +2,9 @@ package com.gitmob.app
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.gitmob.app.core.preferences.BottomTabPreference
+import com.gitmob.app.core.preferences.BottomTabPreferenceStore
+import com.gitmob.app.core.preferences.LinkHandlingPreferenceStore
 import com.gitmob.app.core.preferences.ThemePreferenceStore
 import com.gitmob.app.core.auth.AccountSession
 import com.gitmob.app.core.error.ApiResult
@@ -25,6 +28,8 @@ import javax.inject.Inject
 class StartupViewModel @Inject constructor(
     private val authRepository: AuthRepository,
     themePreferenceStore: ThemePreferenceStore,
+    bottomTabPreferenceStore: BottomTabPreferenceStore,
+    private val linkHandlingStore: LinkHandlingPreferenceStore,
     private val errorEventBus: ErrorEventBus,
     session: AccountSession,
 ) : ViewModel() {
@@ -36,14 +41,26 @@ class StartupViewModel @Inject constructor(
     val themePreference: StateFlow<ThemePreference> = themePreferenceStore.preference
         .stateIn(viewModelScope, SharingStarted.Eagerly, ThemePreference())
 
+    /** 「GitHub 链接用 GitMob 打开」引导是否已被用户永久关掉。 */
+    val linkPromptDismissed: StateFlow<Boolean> = linkHandlingStore.promptDismissed
+        .stateIn(viewModelScope, SharingStarted.Eagerly, true)
+
+    fun dismissLinkPrompt() {
+        viewModelScope.launch { linkHandlingStore.dismissPrompt() }
+    }
+
+    /** 底部导航栏的自定义顺序与显隐；首帧前就要拿到，避免底部栏闪一下默认顺序。 */
+    val bottomTabs: StateFlow<BottomTabPreference> = bottomTabPreferenceStore.preference
+        .stateIn(viewModelScope, SharingStarted.Eagerly, BottomTabPreference())
+
     /**
      * 登录路由已解析 && 主题偏好已加载，两者齐了首帧才是最终 UI——
      * 启动页的 setKeepOnScreenCondition 等的就是它，系统淡出因此揭开的是
      * 真实主页而不是空白/默认主题的中间帧（文档/splash-screen-deep-analysis.md §10）。
      */
     val isReady: StateFlow<Boolean> =
-        combine(_isRouteResolved, themePreference) { routeResolved, theme ->
-            routeResolved && theme.isLoaded
+        combine(_isRouteResolved, themePreference, bottomTabs) { routeResolved, theme, tabs ->
+            routeResolved && theme.isLoaded && tabs.isLoaded
         }.stateIn(viewModelScope, SharingStarted.Eagerly, false)
 
     init {

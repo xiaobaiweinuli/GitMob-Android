@@ -26,14 +26,147 @@ import javax.inject.Singleton
 @Serializable
 data class RawAccelerationService(val id: String, val name: String, val prefix: String)
 
+/**
+ * 一条自定义代理。[url] 是用户输入的原始地址，已规范化成 `scheme://[user:pass@]host:port`。
+ *
+ * 支持 http / https / socks5 / socks5h 四种 scheme；带用户名密码的走 Proxy-Authorization
+ * （HTTP）或 SOCKS 认证，不是靠 URL 里的 userInfo。
+ */
+@Serializable
+data class RawProxy(
+    val id: String,
+    val name: String,
+    val url: String,
+) {
+    /** socks5 / socks5h 走 SOCKS，其余走 HTTP。socks5h 表示域名解析交给代理解析。 */
+    val isSocks: Boolean
+        get() = url.startsWith("socks", ignoreCase = true)
+
+    /** 打码后的地址。lazy：mask 要切字符串，列表滚动时不必每帧重算。 */
+    val displayUrl: String by lazy(LazyThreadSafetyMode.NONE) { ProxyUrl.mask(url) }
+}
+
+/** 代理地址的解析/规范化/脱敏。纯函数，方便单测。 */
+object ProxyUrl {
+    private val SCHEMES = listOf("socks5h", "socks5", "socks4a", "socks4", "https", "http")
+
+    /**
+     * 解析用户输入。允许省略 scheme（按 http 处理）、允许只写 host:port。
+     * 返回规范化后的 `scheme://[user:pass@]host:port`，非法返回 null。
+     */
+    fun normalize(input: String): String? {
+        val text = input.trim()
+        if (text.isEmpty()) return null
+        // 没有 scheme 就补 http://
+        val withScheme = if ("://" in text) text else "http://$text"
+        val scheme = withScheme.substringBefore("://").lowercase()
+        if (scheme !in SCHEMES) return null
+        val rest = withScheme.substringAfter("://")
+        if (rest.isBlank()) return null
+
+        val userInfo = rest.substringBeforeLast('@', "").takeIf { '@' in rest }
+        val hostPort = if (userInfo != null) rest.substringAfterLast('@') else rest
+        if (hostPort.isBlank() || '/' in hostPort || '?' in hostPort || '#' in hostPort) return null
+
+        val host = hostPort.substringBeforeLast(':', missingDelimiterValue = "")
+        val port = hostPort.substringAfterLast(':', missingDelimiterValue = "")
+        if (host.isBlank()) return null
+        val portValue = port.toIntOrNull() ?: return null
+        if (portValue !in 1..65535) return null
+        // 主机不能含空格
+        if (host.any { it.isWhitespace() }) return null
+
+        val credentials = userInfo?.takeIf { it.isNotBlank() }
+        return buildString {
+            append(scheme).append("://")
+            if (credentials != null) append(credentials).append('@')
+            append(host).append(':').append(portValue)
+        }
+    }
+
+    /** 主机:端口，供 InetSocketAddress 使用。 */
+    fun hostPort(url: String): Pair<String, Int>? {
+        val rest = url.substringAfter("://", url)
+        val hostPort = if ('@' in rest) rest.substringAfterLast('@') else rest
+        val host = hostPort.substringBeforeLast(':', missingDelimiterValue = "")
+        val port = hostPort.substringAfterLast(':', missingDelimiterValue = "").toIntOrNull()
+        if (host.isBlank() || port == null || port !in 1..65535) return null
+        return host to port
+    }
+
+    /** 用户名与密码；没有认证信息返回 null。 */
+    fun credentials(url: String): Pair<String, String>? {
+        val rest = url.substringAfter("://", url)
+        if ('@' !in rest) return null
+        val userInfo = rest.substringBeforeLast('@')
+        if (userInfo.isBlank()) return null
+        val user = userInfo.substringBefore(':', userInfo)
+        val password = if (':' in userInfo) userInfo.substringAfter(':') else ""
+        return user to password
+    }
+
+    /** 展示用：把密码换成星号，避免截图/日志泄露。 */
+    fun mask(url: String): String {
+        val rest = url.substringAfter("://", url)
+        if ('@' !in rest) return url
+        val scheme = url.substringBefore("://")
+        val userInfo = rest.substringBeforeLast('@')
+        val hostPort = rest.substringAfterLast('@')
+        val user = userInfo.substringBefore(':', userInfo)
+        return "$scheme://$user:***@$hostPort"
+    }
+}
+
 @Serializable
 data class RawAccelerationSettings(
     val services: List<RawAccelerationService> = emptyList(),
     val selectedId: String? = null,
+    /** 旧字段：仅用于读旧数据推断模式，新代码统一看 [effectiveMode]。 */
     val enabled: Boolean = false,
     val revision: Long = 0,
+    /** 自定义代理列表。 */
+    val proxies: List<RawProxy> = emptyList(),
+    val selectedProxyId: String? = null,
+    /** 三种互斥模式：直连 / 镜像加速 / 自定义代理。null = 旧数据，按下面的规则推断。 */
+    val mode: String? = null,
 ) {
-    val activePrefix: String? get() = if (enabled) services.find { it.id == selectedId }?.prefix else null
+    /** 当前生效的模式；[mode] 为空（未设置过）时按镜像启用状态推断。 */
+    val effectiveMode: String
+        get() = mode ?: if (enabled && services.any { it.id == selectedId }) MODE_MIRROR else MODE_DIRECT
+
+    /** 三种模式的判断入口。散落的 `effectiveMode == MODE_XXX` 比较一律改用这三个。 */
+    val isDirectMode: Boolean get() = effectiveMode == MODE_DIRECT
+    val isMirrorMode: Boolean get() = effectiveMode == MODE_MIRROR
+    val isProxyMode: Boolean get() = effectiveMode == MODE_PROXY
+
+    /** 镜像前缀只对 raw 资源生效，且只在镜像模式下。 */
+    val activePrefix: String?
+        get() = if (isMirrorMode) services.find { it.id == selectedId }?.prefix else null
+
+    /** 自定义代理列表（[proxies] 的别名，保留便于阅读）。 */
+    val allProxies: List<RawProxy> get() = proxies
+
+    /** 当前选中的代理；未显式选中时取第一条。 */
+    val selectedProxy: RawProxy? by lazy(LazyThreadSafetyMode.NONE) {
+        allProxies.firstOrNull { it.id == selectedProxyId } ?: allProxies.firstOrNull()
+    }
+
+    /** 代理地址只在代理模式下生效，且必须能解析出 host:port。 */
+    val proxyAddress: String?
+        get() = if (isProxyMode) selectedProxy?.url?.takeIf { ProxyUrl.hostPort(it) != null } else null
+
+    /** 已选中的镜像服务；镜像模式下用于校验能否真正启用。 */
+    val selectedService: RawAccelerationService?
+        get() = services.find { it.id == selectedId }
+
+    companion object {
+
+        const val MODE_DIRECT = "DIRECT"
+        const val MODE_MIRROR = "MIRROR"
+        const val MODE_PROXY = "PROXY"
+
+        val MODES = listOf(MODE_DIRECT, MODE_MIRROR, MODE_PROXY)
+    }
 }
 
 private val Context.rawAccelerationDataStore by preferencesDataStore("raw_acceleration")
