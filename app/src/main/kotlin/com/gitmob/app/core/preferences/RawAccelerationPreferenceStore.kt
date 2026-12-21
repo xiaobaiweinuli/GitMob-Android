@@ -134,9 +134,14 @@ data class RawAccelerationSettings(
     val effectiveMode: String
         get() = mode ?: if (enabled && services.any { it.id == selectedId }) MODE_MIRROR else MODE_DIRECT
 
+    /** 三种模式的判断入口。散落的 `effectiveMode == MODE_XXX` 比较一律改用这三个。 */
+    val isDirectMode: Boolean get() = effectiveMode == MODE_DIRECT
+    val isMirrorMode: Boolean get() = effectiveMode == MODE_MIRROR
+    val isProxyMode: Boolean get() = effectiveMode == MODE_PROXY
+
     /** 镜像前缀只对 raw 资源生效，且只在镜像模式下。 */
     val activePrefix: String?
-        get() = if (effectiveMode == MODE_MIRROR) services.find { it.id == selectedId }?.prefix else null
+        get() = if (isMirrorMode) services.find { it.id == selectedId }?.prefix else null
 
     /** 自定义代理列表（[proxies] 的别名，保留便于阅读）。 */
     val allProxies: List<RawProxy> get() = proxies
@@ -148,9 +153,7 @@ data class RawAccelerationSettings(
 
     /** 代理地址只在代理模式下生效，且必须能解析出 host:port。 */
     val proxyAddress: String?
-        get() = if (effectiveMode == MODE_PROXY) {
-            selectedProxy?.url?.takeIf { ProxyUrl.hostPort(it) != null }
-        } else null
+        get() = if (isProxyMode) selectedProxy?.url?.takeIf { ProxyUrl.hostPort(it) != null } else null
 
     /** 已选中的镜像服务；镜像模式下用于校验能否真正启用。 */
     val selectedService: RawAccelerationService?

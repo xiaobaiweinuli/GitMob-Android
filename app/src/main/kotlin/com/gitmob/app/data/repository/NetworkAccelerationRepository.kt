@@ -78,7 +78,7 @@ class NetworkAccelerationRepository @Inject constructor(
     suspend fun select(id: String) = safeCall {
         preferences.update { current ->
             if (current.services.none { it.id == id }) return@update current
-            val switchMode = current.effectiveMode != RawAccelerationSettings.MODE_PROXY
+            val switchMode = !current.isProxyMode
             current.copy(
                 selectedId = id,
                 enabled = switchMode || current.enabled,
@@ -149,7 +149,7 @@ class NetworkAccelerationRepository @Inject constructor(
                 proxies = remaining,
                 selectedProxyId = if (wasSelected) remaining.firstOrNull()?.id else current.selectedProxyId,
                 // 删光了就回落直连，不留「代理模式 + 无代理」的死状态
-                mode = if (remaining.isEmpty() && current.effectiveMode == RawAccelerationSettings.MODE_PROXY) {
+                mode = if (remaining.isEmpty() && current.isProxyMode) {
                     RawAccelerationSettings.MODE_DIRECT
                 } else {
                     current.mode
