@@ -130,9 +130,6 @@ class NetworkAccelerationRepository @Inject constructor(
                 proxies = next,
                 // 新增即选中；编辑保持原选中
                 selectedProxyId = if (id == null) proxy.id else current.selectedProxyId ?: proxy.id,
-                // 清掉旧单代理字段，避免 allProxies 又把它算进来
-                proxyHost = "",
-                proxyPort = 0,
             )
         }
     }
@@ -157,8 +154,6 @@ class NetworkAccelerationRepository @Inject constructor(
                 } else {
                     current.mode
                 },
-                proxyHost = "",
-                proxyPort = 0,
             )
         }
     }

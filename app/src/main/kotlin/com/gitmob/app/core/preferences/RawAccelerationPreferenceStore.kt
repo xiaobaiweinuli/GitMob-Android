@@ -124,45 +124,22 @@ data class RawAccelerationSettings(
     /** 旧字段：仅用于读旧数据推断模式，新代码统一看 [effectiveMode]。 */
     val enabled: Boolean = false,
     val revision: Long = 0,
-    /** 旧单代理字段：只用于读旧数据，新代码走 [proxies] / [selectedProxyId]。 */
-    val proxyType: String = PROXY_HTTP,
-    val proxyHost: String = "",
-    val proxyPort: Int = 0,
     /** 自定义代理列表。 */
     val proxies: List<RawProxy> = emptyList(),
     val selectedProxyId: String? = null,
     /** 三种互斥模式：直连 / 镜像加速 / 自定义代理。null = 旧数据，按下面的规则推断。 */
     val mode: String? = null,
 ) {
-    /** 旧数据迁移：有可用代理地址就是代理模式，启用过镜像就是镜像模式，否则直连。 */
+    /** 当前生效的模式；[mode] 为空（未设置过）时按镜像启用状态推断。 */
     val effectiveMode: String
-        get() = mode ?: when {
-            proxyHost.isNotBlank() && proxyPort in 1..65535 -> MODE_PROXY
-            enabled && services.any { it.id == selectedId } -> MODE_MIRROR
-            else -> MODE_DIRECT
-        }
+        get() = mode ?: if (enabled && services.any { it.id == selectedId }) MODE_MIRROR else MODE_DIRECT
 
     /** 镜像前缀只对 raw 资源生效，且只在镜像模式下。 */
     val activePrefix: String?
         get() = if (effectiveMode == MODE_MIRROR) services.find { it.id == selectedId }?.prefix else null
 
-    /**
-     * 旧数据迁移：单代理字段自动转成列表里的一条。
-     * lazy：data class 不可变，避免每次重组都重建列表。
-     */
-    val allProxies: List<RawProxy> by lazy(LazyThreadSafetyMode.NONE) {
-        if (proxies.isNotEmpty()) {
-            proxies
-        } else {
-            val legacy = proxyHost.trim()
-            if (legacy.isNotEmpty() && proxyPort in 1..65535) {
-                val scheme = if (proxyType == PROXY_SOCKS) "socks5" else "http"
-                listOf(RawProxy(LEGACY_PROXY_ID, "代理", "$scheme://$legacy:$proxyPort"))
-            } else {
-                emptyList()
-            }
-        }
-    }
+    /** 自定义代理列表（[proxies] 的别名，保留便于阅读）。 */
+    val allProxies: List<RawProxy> get() = proxies
 
     /** 当前选中的代理；未显式选中时取第一条。 */
     val selectedProxy: RawProxy? by lazy(LazyThreadSafetyMode.NONE) {
@@ -180,11 +157,6 @@ data class RawAccelerationSettings(
         get() = services.find { it.id == selectedId }
 
     companion object {
-        const val PROXY_HTTP = "HTTP"
-        const val PROXY_SOCKS = "SOCKS"
-
-        /** 旧单代理字段迁移后的固定 id。 */
-        const val LEGACY_PROXY_ID = "legacy-proxy"
 
         const val MODE_DIRECT = "DIRECT"
         const val MODE_MIRROR = "MIRROR"

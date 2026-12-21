@@ -47,13 +47,70 @@ import com.gitmob.app.ui.common.pressClickable
 import com.gitmob.app.ui.library.LibraryLoading
 import com.gitmob.app.ui.library.LibraryScaffold
 
+/**
+ * 网络加速页的全部动作。收敛成一个接口而不是 14 个 lambda 参数：
+ * 新增功能时不必再改函数签名，测试里也只需实现关心的方法。
+ */
+internal interface AccelerationActions {
+    fun retry()
+    fun setMode(mode: String)
+    /** 选中镜像服务。 */
+    fun select(id: String)
+    /** 批量测速镜像服务。 */
+    fun test()
+    /** 单条镜像服务测速。 */
+    fun testOne(id: String)
+    fun save(id: String?, name: String, address: String, done: () -> Unit)
+    fun delete(id: String)
+
+    fun selectProxy(id: String)
+    /** 批量测速代理。 */
+    fun testProxies()
+    /** 单条代理测速。 */
+    fun testProxyOne(id: String)
+    fun saveProxy(id: String?, name: String, url: String, done: () -> Unit)
+    fun deleteProxy(id: String)
+
+    /** 空实现：测试里只覆写关心的方法。 */
+    object Noop : AccelerationActions {
+        override fun retry() = Unit
+        override fun setMode(mode: String) = Unit
+        override fun select(id: String) = Unit
+        override fun test() = Unit
+        override fun testOne(id: String) = Unit
+        override fun save(id: String?, name: String, address: String, done: () -> Unit) = done()
+        override fun delete(id: String) = Unit
+        override fun selectProxy(id: String) = Unit
+        override fun testProxies() = Unit
+        override fun testProxyOne(id: String) = Unit
+        override fun saveProxy(id: String?, name: String, url: String, done: () -> Unit) = done()
+        override fun deleteProxy(id: String) = Unit
+    }
+}
+
+/** 把 ViewModel 适配成 [AccelerationActions]。 */
+internal fun NetworkAccelerationViewModel.asActions(): AccelerationActions = object : AccelerationActions {
+    override fun retry() = initialize()
+    override fun setMode(mode: String) = this@asActions.setMode(mode)
+    override fun select(id: String) = this@asActions.select(id)
+    override fun test() = this@asActions.test()
+    override fun testOne(id: String) = this@asActions.testOne(id)
+    override fun save(id: String?, name: String, address: String, done: () -> Unit) =
+        this@asActions.save(id, name, address, done)
+    override fun delete(id: String) = this@asActions.delete(id)
+    override fun selectProxy(id: String) = this@asActions.selectProxy(id)
+    override fun testProxies() = this@asActions.testProxies()
+    override fun testProxyOne(id: String) = this@asActions.testProxyOne(id)
+    override fun saveProxy(id: String?, name: String, url: String, done: () -> Unit) =
+        this@asActions.saveProxy(id, name, url, done)
+    override fun deleteProxy(id: String) = this@asActions.deleteProxy(id)
+}
+
 @Composable
 fun NetworkAccelerationScreen(onBack: () -> Unit, viewModel: NetworkAccelerationViewModel = hiltViewModel()) {
     val state by viewModel.state.collectAsStateWithLifecycle()
-    NetworkAccelerationContent(state, onBack, viewModel::initialize, viewModel::setMode,
-        viewModel::select, viewModel::test, viewModel::save, viewModel::delete,
-        viewModel::saveProxy, viewModel::selectProxy, viewModel::deleteProxy, viewModel::testProxies,
-        viewModel::testOne, viewModel::testProxyOne)
+    val actions = remember(viewModel) { viewModel.asActions() }
+    NetworkAccelerationContent(state, onBack, actions)
 }
 
 @Composable
@@ -93,18 +150,7 @@ internal fun accelerationEntrySummary(
 internal fun NetworkAccelerationContent(
     state: NetworkAccelerationState,
     back: () -> Unit,
-    retry: () -> Unit,
-    setMode: (String) -> Unit,
-    select: (String) -> Unit,
-    test: () -> Unit,
-    save: (String?, String, String, () -> Unit) -> Unit,
-    delete: (String) -> Unit,
-    saveProxy: (String?, String, String, () -> Unit) -> Unit = { _, _, _, _ -> },
-    selectProxy: (String) -> Unit = {},
-    deleteProxy: (String) -> Unit = {},
-    testProxies: () -> Unit = {},
-    testOne: (String) -> Unit = {},
-    testProxyOne: (String) -> Unit = {},
+    actions: AccelerationActions = AccelerationActions.Noop,
 ) {
     var editorOpen by rememberSaveable { mutableStateOf(false) }
     var editingId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -125,7 +171,7 @@ internal fun NetworkAccelerationContent(
     }
     LibraryScaffold(stringResource(R.string.acceleration_title), back, actions = {
         ActionIconButton(
-            onClick = { if (proxyMode) testProxies() else test() },
+            onClick = { if (proxyMode) actions.testProxies() else actions.test() },
             enabled = canTest && !state.saving,
             modifier = Modifier.testTag("acceleration/test"),
         ) {
@@ -140,7 +186,7 @@ internal fun NetworkAccelerationContent(
     }) { padding ->
         LazyColumn(Modifier.fillMaxSize().padding(padding).selectableGroup(), contentPadding = PaddingValues(16.dp)) {
             if (settings == null) item {
-                LibraryLoading(false, state.failed, retry) {}
+                LibraryLoading(false, state.failed, actions::retry) {}
             } else {
                 item {
                     Text(
@@ -152,26 +198,26 @@ internal fun NetworkAccelerationContent(
                     ModeCards(
                         settings = settings,
                         saving = state.saving,
-                        onMode = setMode,
+                        onMode = actions::setMode,
                         proxyContent = {
                             ProxySection(
                                 settings = settings,
                                 state = state,
-                                onSelect = selectProxy,
+                                onSelect = actions::selectProxy,
                                 onEdit = { id -> proxyEditorId = id; proxyEditorOpen = true },
                                 onAdd = { proxyEditorId = null; proxyEditorOpen = true },
                                 onDelete = { id -> deletingProxyId = id },
-                                onTestOne = testProxyOne,
+                                onTestOne = actions::testProxyOne,
                             )
                         },
                         mirrorContent = {
                             MirrorServiceList(
                                 settings = settings,
                                 state = state,
-                                onSelect = select,
+                                onSelect = actions::select,
                                 onEdit = { id -> editingId = id; editorOpen = true },
                                 onDelete = { id -> deletingId = id },
-                                onTestOne = testOne,
+                                onTestOne = actions::testOne,
                                 onAdd = ::add,
                             )
                         },
@@ -181,16 +227,50 @@ internal fun NetworkAccelerationContent(
             }
         }
     }
-    if (editorOpen && settings != null) ServiceEditor(
-        settings.services.find { it.id == editingId }, settings.services,
-        settings.enabled && settings.selectedId == editingId && editingId != null,
-        state.saving, { editorOpen = false },
-    ) { name, address -> save(editingId, name, address) { editorOpen = false } }
-    if (proxyEditorOpen && settings != null) ProxyEditor(
-        proxy = settings.allProxies.find { it.id == proxyEditorId },
-        saving = state.saving,
-        dismiss = { proxyEditorOpen = false },
-    ) { name, url -> saveProxy(proxyEditorId, name, url) { proxyEditorOpen = false } }
+    if (editorOpen && settings != null) {
+        val editing = settings.services.find { it.id == editingId }
+        val others = settings.services.filter { it.id != editingId }
+        val policy = RawUrlPolicy()
+        NameUrlEditor(
+            initial = editing?.let { it.name to it.prefix },
+            addressLabel = R.string.acceleration_address,
+            addressPlaceholder = "https://proxy.example/",
+            validateAddress = { raw ->
+                when {
+                    policy.normalizePrefix(raw) == null -> R.string.acceleration_invalid_address
+                    // 同一前缀只允许一条
+                    others.any { policy.normalizePrefix(raw) == it.prefix } -> R.string.acceleration_duplicate
+                    else -> null
+                }
+            },
+            saving = state.saving,
+            dismiss = { editorOpen = false },
+            notice = if (settings.enabled && settings.selectedId == editingId) R.string.acceleration_edit_active else null,
+            save = { name, address -> actions.save(editingId, name, address) { editorOpen = false } },
+        )
+    }
+    if (proxyEditorOpen && settings != null) {
+        val editing = settings.allProxies.find { it.id == proxyEditorId }
+        val others = settings.allProxies.filter { it.id != proxyEditorId }
+        NameUrlEditor(
+            initial = editing?.let { it.name to it.url },
+            addressLabel = R.string.acceleration_proxy_url,
+            addressPlaceholder = "socks5h://user:pass@1.2.3.4:1080",
+            validateAddress = { raw ->
+                val normalized = ProxyUrl.normalize(raw)
+                when {
+                    normalized == null -> R.string.acceleration_invalid_proxy
+                    others.any { it.url == normalized } -> R.string.acceleration_duplicate
+                    else -> null
+                }
+            },
+            saving = state.saving,
+            dismiss = { proxyEditorOpen = false },
+            // 名称留空时用 host 兜底，代理不必强制填名
+            requireName = false,
+            save = { name, url -> actions.saveProxy(proxyEditorId, name, url) { proxyEditorOpen = false } },
+        )
+    }
     settings?.allProxies?.find { it.id == deletingProxyId }?.let { proxy ->
         AlertDialog(
             onDismissRequest = { deletingProxyId = null },
@@ -217,7 +297,7 @@ internal fun NetworkAccelerationContent(
             confirmButton = {
                 Button(
                     shapes = ButtonDefaults.shapes(),
-                    onClick = { deleteProxy(proxy.id); deletingProxyId = null },
+                    onClick = { actions.deleteProxy(proxy.id); deletingProxyId = null },
                     colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
                 ) { Text(stringResource(R.string.acceleration_delete)) }
             },
@@ -232,55 +312,102 @@ internal fun NetworkAccelerationContent(
                     color = MaterialTheme.colorScheme.error)
             } },
             dismissButton = { TextButton(shapes = ButtonDefaults.shapes(), onClick = { deletingId = null }) { Text(stringResource(R.string.library_cancel)) } },
-            confirmButton = { Button(shapes = ButtonDefaults.shapes(), onClick = { delete(service.id); deletingId = null },
+            confirmButton = { Button(shapes = ButtonDefaults.shapes(), onClick = { actions.delete(service.id); deletingId = null },
                 colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)) {
                 Text(stringResource(R.string.acceleration_delete))
             } })
     }
 }
 
+/**
+ * 名称 + 地址的通用编辑弹窗。镜像服务与代理共用：
+ * 两者的表单结构一致，只有校验规则、占位符和提示文案不同。
+ *
+ * @param initial 编辑时传入原值，新增时传 null
+ * @param validateAddress 返回错误文案资源 id，null 表示合法
+ * @param notice 可选的额外提示（如「此服务正在使用」）
+ */
 @Composable
-private fun ServiceEditor(
-    service: RawAccelerationService?, services: List<RawAccelerationService>, active: Boolean,
-    saving: Boolean, dismiss: () -> Unit,
+private fun NameUrlEditor(
+    initial: Pair<String, String>?,
+    addressLabel: Int,
+    addressPlaceholder: String,
+    validateAddress: (String) -> Int?,
+    saving: Boolean,
+    dismiss: () -> Unit,
     save: (String, String) -> Unit,
+    notice: Int? = null,
+    requireName: Boolean = true,
 ) {
-    var name by rememberSaveable(service?.id) { mutableStateOf(service?.name.orEmpty()) }
-    var address by rememberSaveable(service?.id) { mutableStateOf(service?.prefix.orEmpty()) }
+    var name by rememberSaveable(initial) { mutableStateOf(initial?.first.orEmpty()) }
+    var address by rememberSaveable(initial) { mutableStateOf(initial?.second.orEmpty()) }
     var submitted by rememberSaveable { mutableStateOf(false) }
-    val prefix = remember(address) { RawUrlPolicy().normalizePrefix(address) }
-    val nameError = name.trim().isEmpty() || name.length > 40
-    val addressError = when {
-        prefix == null -> R.string.acceleration_invalid_address
-        services.any { it.id != service?.id && it.prefix == prefix } -> R.string.acceleration_duplicate
-        else -> null
-    }
-    AlertDialog(onDismissRequest = { if (!saving) dismiss() }, shape = RoundedCornerShape(28.dp),
-        title = {
-            Text(stringResource(if (service == null) R.string.acceleration_add else R.string.acceleration_edit))
+    val addressError = remember(address) { validateAddress(address) }
+    val nameError = (requireName && name.trim().isEmpty()) || name.length > 40
+
+    AlertDialog(
+        onDismissRequest = { if (!saving) dismiss() },
+        shape = RoundedCornerShape(28.dp),
+        title = { Text(stringResource(if (initial == null) R.string.acceleration_add else R.string.acceleration_edit)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { if (it.length <= 40) name = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    enabled = !saving,
+                    singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
+                    label = { Text(stringResource(R.string.acceleration_name)) },
+                    placeholder = { Text(stringResource(R.string.acceleration_name_placeholder)) },
+                    isError = submitted && nameError,
+                    supportingText = if (submitted && nameError) {
+                        { Text(stringResource(R.string.acceleration_invalid_name)) }
+                    } else null,
+                )
+                OutlinedTextField(
+                    value = address,
+                    onValueChange = { address = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    enabled = !saving,
+                    singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+                    label = { Text(stringResource(addressLabel)) },
+                    placeholder = { Text(addressPlaceholder) },
+                    isError = submitted && addressError != null,
+                    supportingText = if (submitted && addressError != null) {
+                        { Text(stringResource(addressError)) }
+                    } else null,
+                )
+                notice?.let {
+                    Text(
+                        stringResource(it),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
         },
-        text = { Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            OutlinedTextField(name, { if (it.length <= 40) name = it }, modifier = Modifier.fillMaxWidth(),
-                enabled = !saving, singleLine = true, shape = RoundedCornerShape(12.dp),
-                label = { Text(stringResource(R.string.acceleration_name)) },
-                placeholder = { Text(stringResource(R.string.acceleration_name_placeholder)) },
-                isError = submitted && nameError,
-                supportingText = if (submitted && nameError) { { Text(stringResource(R.string.acceleration_invalid_name)) } } else null)
-            OutlinedTextField(address, { address = it }, modifier = Modifier.fillMaxWidth(),
-                enabled = !saving, singleLine = true, shape = RoundedCornerShape(12.dp),
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
-                label = { Text(stringResource(R.string.acceleration_address)) },
-                placeholder = { Text("https://proxy.example/") },
-                isError = submitted && addressError != null,
-                supportingText = if (submitted && addressError != null) { { Text(stringResource(addressError)) } } else null)
-            if (active) Text(stringResource(R.string.acceleration_edit_active), style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant)
-        } },
-        dismissButton = { TextButton(shapes = ButtonDefaults.shapes(), onClick = dismiss, enabled = !saving) { Text(stringResource(R.string.library_cancel)) } },
-        confirmButton = { Button(shapes = ButtonDefaults.shapes(), onClick = { submitted = true; if (!nameError && addressError == null) save(name.trim(), address) }, enabled = !saving) {
-            if (saving) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-            else Text(stringResource(R.string.library_save))
-        } })
+        dismissButton = {
+            TextButton(shapes = ButtonDefaults.shapes(), onClick = dismiss, enabled = !saving) {
+                Text(stringResource(R.string.library_cancel))
+            }
+        },
+        confirmButton = {
+            Button(
+                shapes = ButtonDefaults.shapes(),
+                onClick = {
+                    submitted = true
+                    if (!nameError && addressError == null) save(name.trim(), address)
+                },
+                enabled = !saving,
+            ) {
+                if (saving) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                else Text(stringResource(R.string.library_save))
+            }
+        },
+    )
 }
 
 /** 三种模式各一张卡片；选中哪张就展开哪张的配置。 */
@@ -634,77 +761,4 @@ private fun ProxySection(
             )
         }
     }
-}
-
-@Composable
-private fun ProxyEditor(
-    proxy: RawProxy?,
-    saving: Boolean,
-    dismiss: () -> Unit,
-    save: (String, String) -> Unit,
-) {
-    var name by rememberSaveable(proxy?.id) { mutableStateOf(proxy?.name.orEmpty()) }
-    var url by rememberSaveable(proxy?.id) { mutableStateOf(proxy?.url.orEmpty()) }
-    var submitted by rememberSaveable { mutableStateOf(false) }
-    val normalized = remember(url) { ProxyUrl.normalize(url) }
-    val nameError = name.trim().length > 40
-    val urlError = normalized == null
-    AlertDialog(
-        onDismissRequest = { if (!saving) dismiss() },
-        shape = RoundedCornerShape(28.dp),
-        title = { Text(stringResource(if (proxy == null) R.string.acceleration_add else R.string.acceleration_edit)) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                OutlinedTextField(
-                    value = name,
-                    onValueChange = { if (it.length <= 40) name = it },
-                    modifier = Modifier.fillMaxWidth(),
-                    enabled = !saving,
-                    singleLine = true,
-                    shape = RoundedCornerShape(12.dp),
-                    label = { Text(stringResource(R.string.acceleration_name)) },
-                    placeholder = { Text("Clash / 家里") },
-                    isError = submitted && nameError,
-                    supportingText = if (submitted && nameError) {
-                        { Text(stringResource(R.string.acceleration_invalid_name)) }
-                    } else null,
-                )
-                OutlinedTextField(
-                    value = url,
-                    onValueChange = { url = it },
-                    modifier = Modifier.fillMaxWidth(),
-                    enabled = !saving,
-                    singleLine = true,
-                    shape = RoundedCornerShape(12.dp),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
-                    label = { Text(stringResource(R.string.acceleration_proxy_url)) },
-                    placeholder = { Text("socks5h://user:pass@1.2.3.4:1080") },
-                    isError = submitted && urlError,
-                    supportingText = if (submitted && urlError) {
-                        { Text(stringResource(R.string.acceleration_invalid_proxy)) }
-                    } else null,
-                )
-                Text(
-                    text = stringResource(R.string.acceleration_proxy_formats),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        },
-        dismissButton = {
-            TextButton(shapes = ButtonDefaults.shapes(), onClick = dismiss, enabled = !saving) {
-                Text(stringResource(R.string.library_cancel))
-            }
-        },
-        confirmButton = {
-            Button(
-                shapes = ButtonDefaults.shapes(),
-                onClick = { submitted = true; if (!nameError && !urlError) save(name.trim(), url) },
-                enabled = !saving,
-            ) {
-                if (saving) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-                else Text(stringResource(R.string.library_save))
-            }
-        },
-    )
 }

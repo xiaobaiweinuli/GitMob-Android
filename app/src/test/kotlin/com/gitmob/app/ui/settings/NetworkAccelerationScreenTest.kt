@@ -35,27 +35,40 @@ class NetworkAccelerationScreenTest {
         onSave: (String?, String, String, () -> Unit) -> Unit = { _, _, _, _ -> },
         onDelete: (String) -> Unit = {},
         onSaveProxy: (String?, String, String, () -> Unit) -> Unit = { _, _, _, _ -> },
+        onSelectProxy: (String) -> Unit = {},
+        onDeleteProxy: (String) -> Unit = {},
+        onTestProxies: () -> Unit = {},
     ): () -> NetworkAccelerationState {
         val state = mutableStateOf(initial)
         compose.setContent {
             MaterialTheme {
-                NetworkAccelerationContent(
-                    state = state.value,
-                    back = {},
-                    retry = {},
-                    setMode = { mode ->
+                // 受控页面：把回调产生的状态变化真的喂回去
+                val actions = object : AccelerationActions {
+                    override fun retry() = Unit
+                    override fun setMode(mode: String) {
                         onSetMode(mode)
                         state.value = state.value.copy(settings = state.value.settings?.copy(mode = mode))
-                    },
-                    select = { id ->
+                    }
+                    override fun select(id: String) {
                         onSelect(id)
                         state.value = state.value.copy(settings = state.value.settings?.copy(selectedId = id))
-                    },
-                    test = onTest,
-                    save = onSave,
-                    delete = onDelete,
-                    saveProxy = onSaveProxy,
-                )
+                    }
+                    override fun test() = onTest()
+                    override fun testOne(id: String) = Unit
+                    override fun save(id: String?, name: String, address: String, done: () -> Unit) =
+                        onSave(id, name, address, done)
+                    override fun delete(id: String) = onDelete(id)
+                    override fun selectProxy(id: String) {
+                        onSelectProxy(id)
+                        state.value = state.value.copy(settings = state.value.settings?.copy(selectedProxyId = id))
+                    }
+                    override fun testProxies() = onTestProxies()
+                    override fun testProxyOne(id: String) = Unit
+                    override fun saveProxy(id: String?, name: String, url: String, done: () -> Unit) =
+                        onSaveProxy(id, name, url, done)
+                    override fun deleteProxy(id: String) = onDeleteProxy(id)
+                }
+                NetworkAccelerationContent(state = state.value, back = {}, actions = actions)
             }
         }
         return { state.value }
@@ -89,9 +102,8 @@ class NetworkAccelerationScreenTest {
         compose.setContent { MaterialTheme {
             NetworkAccelerationContent(
                 state = NetworkAccelerationState(settings = null),
-                back = {}, retry = {}, setMode = {},
-                select = {}, test = {}, save = { _, _, _, _ -> }, delete = {},
-                saveProxy = { _, _, _, _ -> }, selectProxy = {}, deleteProxy = {}, testProxies = {},
+                back = {},
+                actions = AccelerationActions.Noop,
             )
         } }
         compose.onNodeWithTag("acceleration/test").assertIsNotEnabled()
@@ -99,41 +111,21 @@ class NetworkAccelerationScreenTest {
 
     @Test fun switchingToMirrorWithoutServicesStillOpensTheConfigArea() {
         // 关键回归：以前缺配置会拒绝切换，卡片点不动、展开区打不开
-        val state = mutableStateOf(
+        val state = content(
             NetworkAccelerationState(RawAccelerationSettings(mode = RawAccelerationSettings.MODE_DIRECT)),
         )
-        compose.setContent { MaterialTheme {
-            NetworkAccelerationContent(
-                state = state.value,
-                back = {}, retry = {},
-                setMode = { mode ->
-                    state.value = state.value.copy(settings = state.value.settings?.copy(mode = mode))
-                },
-                select = {}, test = {}, save = { _, _, _, _ -> }, delete = {}, saveProxy = { _, _, _, _ -> },
-            )
-        } }
         compose.onNodeWithText(text(R.string.acceleration_mode_mirror)).performScrollTo().performClick()
-        assertEquals(RawAccelerationSettings.MODE_MIRROR, state.value.settings?.mode)
+        assertEquals(RawAccelerationSettings.MODE_MIRROR, state().settings?.mode)
         // 展开区出现「添加」入口，用户能就地补配置
         compose.onNodeWithText(text(R.string.acceleration_add)).assertIsDisplayed()
     }
 
     @Test fun switchingToProxyWithoutAddressStillOpensTheFields() {
-        val state = mutableStateOf(
+        val state = content(
             NetworkAccelerationState(RawAccelerationSettings(mode = RawAccelerationSettings.MODE_DIRECT)),
         )
-        compose.setContent { MaterialTheme {
-            NetworkAccelerationContent(
-                state = state.value,
-                back = {}, retry = {},
-                setMode = { mode ->
-                    state.value = state.value.copy(settings = state.value.settings?.copy(mode = mode))
-                },
-                select = {}, test = {}, save = { _, _, _, _ -> }, delete = {}, saveProxy = { _, _, _, _ -> },
-            )
-        } }
         compose.onNodeWithText(text(R.string.acceleration_mode_proxy)).performScrollTo().performClick()
-        assertEquals(RawAccelerationSettings.MODE_PROXY, state.value.settings?.mode)
+        assertEquals(RawAccelerationSettings.MODE_PROXY, state().settings?.mode)
         // 展开出代理列表区（空列表提示 + 添加入口）
         compose.onNodeWithText(text(R.string.acceleration_proxy_empty)).assertIsDisplayed()
         compose.onNodeWithText(text(R.string.acceleration_add)).assertIsDisplayed()
@@ -241,18 +233,7 @@ class NetworkAccelerationScreenTest {
             ),
         )
         var selected: String? = null
-        var edited: String? = null
-        compose.setContent { MaterialTheme {
-            NetworkAccelerationContent(
-                state = state.value,
-                back = {}, retry = {}, setMode = {},
-                select = {}, test = {}, save = { _, _, _, _ -> }, delete = {},
-                saveProxy = { _, _, _, _ -> },
-                selectProxy = { selected = it },
-                deleteProxy = {},
-                testProxies = {},
-            )
-        } }
+        content(state.value, onSelectProxy = { selected = it })
         // 两条代理都在，密码已打码
         compose.onNodeWithText("A").assertExists()
         compose.onNodeWithText("B").assertExists()
@@ -268,17 +249,10 @@ class NetworkAccelerationScreenTest {
 
     @Test fun proxyEditorAcceptsSocks5hUrlWithCredentials() {
         var saved: Pair<String, String>? = null
-        compose.setContent { MaterialTheme {
-            NetworkAccelerationContent(
-                state = NetworkAccelerationState(
-                    RawAccelerationSettings(mode = RawAccelerationSettings.MODE_PROXY),
-                ),
-                back = {}, retry = {}, setMode = {},
-                select = {}, test = {}, save = { _, _, _, _ -> }, delete = {},
-                saveProxy = { _, name, url, done -> saved = name to url; done() },
-                selectProxy = {}, deleteProxy = {}, testProxies = {},
-            )
-        } }
+        content(
+            NetworkAccelerationState(RawAccelerationSettings(mode = RawAccelerationSettings.MODE_PROXY)),
+            onSaveProxy = { _, name, url, done -> saved = name to url; done() },
+        )
         compose.onNodeWithText(text(R.string.acceleration_add)).performClick()
         compose.onAllNodes(hasSetTextAction()).assertCountEquals(2)
         compose.onAllNodes(hasSetTextAction())[0].performTextInput("Office")
