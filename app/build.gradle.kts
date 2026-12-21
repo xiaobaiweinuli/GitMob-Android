@@ -285,8 +285,11 @@ android {
     val releaseKeyPassword = providers.environmentVariable("RELEASE_KEY_PASSWORD").orNull
     val releaseSigningValues = listOf(releaseStorePath, releaseStorePassword, releaseKeyAlias, releaseKeyPassword)
     val hasReleaseSigning = releaseSigningValues.all { !it.isNullOrBlank() }
-    require(releaseSigningValues.all { it == null } || hasReleaseSigning) {
-        "发布签名需要完整设置 RELEASE_KEYSTORE_PATH、RELEASE_KEYSTORE_PASSWORD、RELEASE_KEY_ALIAS、RELEASE_KEY_PASSWORD"
+    // 四项齐备才用正式签名，否则回落 Debug 签名。
+    // 不能因为缺项就中断构建：CI 上 RELEASE_KEYSTORE_PATH 总是被设成路径，
+    // 而密码来自 secrets，fork 仓库没有配置时就是空串。
+    if (!hasReleaseSigning && releaseSigningValues.any { !it.isNullOrBlank() }) {
+        logger.warn("发布签名配置不完整，回落 Debug 签名。需要同时设置 RELEASE_KEYSTORE_PATH、RELEASE_KEYSTORE_PASSWORD、RELEASE_KEY_ALIAS、RELEASE_KEY_PASSWORD")
     }
     signingConfigs {
         if (hasReleaseSigning) {
