@@ -37,6 +37,5 @@
     <string name="acceleration_proxy_url">代理位址</string>
     <string name="acceleration_proxy_empty">還沒有新增代理</string>
     <string name="acceleration_proxy_hint">支援 HTTP / HTTPS / SOCKS5，可在位址裡帶使用者名稱密碼。</string>
-    <string name="acceleration_proxy_formats">支援 http://、https://、socks5://、socks5h://；帶認證寫成 socks5h://user:pass@host:port。socks5h 由代理解析網域。</string>
     <string name="acceleration_testing">測速中…</string>
 </resources>

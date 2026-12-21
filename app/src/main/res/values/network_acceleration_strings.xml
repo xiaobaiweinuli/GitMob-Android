@@ -37,6 +37,5 @@
     <string name="acceleration_proxy_url">代理地址</string>
     <string name="acceleration_proxy_empty">还没有添加代理</string>
     <string name="acceleration_proxy_hint">支持 HTTP / HTTPS / SOCKS5，可在地址里带用户名密码。</string>
-    <string name="acceleration_proxy_formats">支持 http://、https://、socks5://、socks5h://；带认证写成 socks5h://user:pass@host:port。socks5h 由代理解析域名。</string>
     <string name="acceleration_testing">测速中…</string>
 </resources>

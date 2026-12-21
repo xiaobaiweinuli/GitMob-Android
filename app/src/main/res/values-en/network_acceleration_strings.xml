@@ -37,6 +37,5 @@
     <string name="acceleration_proxy_url">Proxy URL</string>
     <string name="acceleration_proxy_empty">No proxies yet</string>
     <string name="acceleration_proxy_hint">HTTP / HTTPS / SOCKS5, credentials allowed in the URL.</string>
-    <string name="acceleration_proxy_formats">Accepts http://, https://, socks5://, socks5h://. With auth: socks5h://user:pass@host:port. socks5h resolves DNS remotely.</string>
     <string name="acceleration_testing">Testing…</string>
 </resources>
